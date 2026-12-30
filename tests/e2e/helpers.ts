@@ -16,9 +16,11 @@ export interface Who { name?: string; birth?: string; health?: string[] }
 export async function fillProfile(page: Page, { name = 'Тест', birth = '2020-01-15', health = [] }: Who = {}): Promise<void> {
   await page.getByLabel('Имя').fill(name);
   await page.getByLabel('Дата рождения').fill(birth);
+  await page.getByRole('button', { name: 'Дальше' }).click();
+  if (Number(birth.slice(0, 4)) >= 2005) return;
   await page.getByRole('button', { name: 'Женский' }).click();
-  if (Number(birth.slice(0, 4)) < 2005) for (const h of health.length ? health : ['Ничего из этого']) await page.getByRole('button', { name: h }).click();
-  await page.getByRole('button', { name: 'Продолжить' }).click();
+  for (const h of health.length ? health : ['Ничего из этого']) await page.getByRole('button', { name: h }).click();
+  await page.getByRole('button', { name: 'Дальше' }).click();
 }
 export async function loadFile(page: Page, data: unknown): Promise<void> {
   await page.locator('input[type=file]').setInputFiles(jsonFile(data));
@@ -28,7 +30,7 @@ export async function onboard(page: Page, withRegimen = true, who?: Who): Promis
   await page.goto('./');
   await fillProfile(page, who);
   await expect(page.getByRole('heading', { level: 1, name: 'Схема' })).toBeVisible();
-  if (!withRegimen) { await tab(page, 'Сегодня'); return; }
+  if (!withRegimen) { await open(page, '/today'); return; }
   await open(page, '/import');
   await loadFile(page, testRegimen());
   await expect(page.getByRole('heading', { name: 'Составьте схему' })).toBeVisible();

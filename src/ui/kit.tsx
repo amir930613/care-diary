@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Minus, Plus, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Minus, Plus, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { STATUS_LABEL } from '../lib/labels';
 import { back, go } from '../lib/router';
@@ -43,20 +43,28 @@ export function Section({ title, action, children, className }: { title: string;
 }
 
 /** Screen opened on top of a tab. */
-export function Page({ title, fallback, action, children }: { title: string; fallback: string; action?: ReactNode; children: ReactNode }) {
+export function Page({ title, fallback, action, children, onBack, footer }: { title: string; fallback: string; action?: ReactNode; children: ReactNode; onBack?: () => void; footer?: ReactNode }) {
   return (
     <div className="page-in">
       <header className="no-print sticky top-0 z-30 -mx-4 mb-2 bg-bg/92 px-2 pt-safe backdrop-blur-md sm:-mx-6 sm:px-4">
         <div className="flex min-h-13 items-center gap-1 pb-1">
-          <IconButton icon={ChevronLeft} label="Назад" onClick={() => back(fallback)} />
+          <IconButton icon={ChevronLeft} label="Назад" onClick={onBack ?? (() => back(fallback))} />
           <h1 tabIndex={-1} className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h1>
           {action}
         </div>
       </header>
       {children}
+      {footer && <><div className="h-24" aria-hidden /><div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg px-4 pt-3 pb-[max(14px,env(safe-area-inset-bottom))]"><div className="mx-auto grid max-w-[608px] gap-2">{footer}</div></div></>}
     </div>
   );
 }
+/** Secondary details stay closed until someone needs them. */
+export const Fold = ({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) => (
+  <details className="group mt-3 rounded-card bg-surface shadow-card" open={open || undefined}>
+    <summary className="flex min-h-14 items-center gap-3 px-4"><h2 className="flex-1 font-medium">{title}</h2><ChevronDown size={19} aria-hidden className="text-faint transition-transform duration-200 group-open:rotate-180" /></summary>
+    <div className="px-4 pb-4">{children}</div>
+  </details>
+);
 export function TabHeader({ title, sub, action }: { title: string; sub?: ReactNode; action?: ReactNode }) {
   return (
     <header className="flex items-end justify-between gap-3 px-1 pt-safe pb-4">

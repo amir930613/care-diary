@@ -9,15 +9,15 @@ test.beforeEach(async ({ page }) => { await page.addInitScript(() => { Object.de
 
 test('all tabs and secondary screens open without overflow', async ({ page }) => {
   await onboard(page);
-  for (const [t, h] of [['Средства', 'Средства'], ['Календарь', 'Календарь'], ['Дневник', 'Дневник наблюдений'], ['Настройки', 'Настройки'], ['Сегодня', 'Сегодня']] as const) { await tab(page, t); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
-  for (const p of ['inventory', 'prep', 'sources', 'stats', 'report', 'journal/charts', 'journal/new', 'reminders', 'backup', 'install', 'about', 'import', 'body', 'plan', 'profiles', 'profile', 'verify/i4', 'instruction/i2', 'nope']) {
+  for (const [t, h] of [['Средства', 'Средства'], ['История', 'История'], ['Ещё', 'Ещё'], ['Сегодня', 'Сегодня']] as const) { await tab(page, t); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
+  for (const p of ['inventory', 'prep', 'sources', 'stats', 'report', 'journal/charts', 'journal/new', 'reminders', 'backup', 'install', 'about', 'import', 'body', 'plan', 'profiles', 'profile', 'verify/i4', 'add/optik', 'journal', 'instruction/i2', 'nope']) {
     await open(page, `/${p}`);
     await expect(page.getByRole('heading').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), p).toBeLessThanOrEqual(0);
   }
   await tab(page, 'Средства');
-  await expect(page.locator('main ul button')).toHaveCount(14);
-  for (let i = 0; i < 14; i++) { await tab(page, 'Средства'); await page.locator('main ul button').nth(i).click(); await expect(page.getByRole('heading', { name: 'О средстве' })).toBeVisible(); }
+  await expect(page.locator('[data-testid=catalogue] button')).toHaveCount(14);
+  for (let i = 0; i < 14; i++) { await tab(page, 'Средства'); await page.getByTestId('catalogue').getByRole('button').nth(i).click(); await expect(page.getByRole('heading', { name: 'О средстве' })).toBeVisible(); }
 });
 
 test('journal entry is saved automatically, charted, edited and deleted', async ({ page }) => {
@@ -27,15 +27,15 @@ test('journal entry is saved automatically, charted, edited and deleted', async 
   await page.getByRole('button', { name: 'Температура: больше' }).click();
   await page.getByRole('button', { name: 'Температура: больше' }).click();
   await page.getByRole('button', { name: 'Зуд' }).click();
-  await page.getByLabel('Вопрос врачу').fill('тестовый вопрос');
+  await page.getByLabel('Что спросить').fill('тестовый вопрос');
   await page.getByLabel('Выбрать фото').setInputFiles(pngFile);
   await expect(page.getByRole('button', { name: /^Открыть фото/ })).toBeVisible();
-  await tab(page, 'Дневник');
+  await open(page, '/journal');
   await page.reload();
   await expect(page.getByText(/Температура: 36,7 °C/)).toBeVisible();
   await open(page, '/journal/charts');
   await expect(page.getByRole('heading', { name: 'Самочувствие' })).toBeVisible();
-  await tab(page, 'Дневник');
+  await open(page, '/journal');
   await page.getByRole('button', { name: /^Хорошо/ }).click();
   await page.getByRole('button', { name: 'Удалить запись' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click();
@@ -90,12 +90,12 @@ test('encrypted backup restores after deleting everything', async ({ page }) => 
   await page.getByLabel('Повторите пароль').fill('длинный пароль');
   const file = (await saved(page, () => page.getByRole('button', { name: 'Создать копию' }).click())).toString();
   expect(file).not.toContain('тестовая доза');
-  await tab(page, 'Настройки');
+  await tab(page, 'Ещё');
   await page.getByRole('button', { name: 'Удалить все данные' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить всё' }).click();
   await fillProfile(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Схема' })).toBeVisible();
-  await tab(page, 'Сегодня');
+  await open(page, '/today');
   await expect(page.getByTestId('task')).toHaveCount(0);
   await open(page, '/backup');
   await page.getByLabel('Выбрать файл').setInputFiles(jsonFile(file));
@@ -112,7 +112,7 @@ test('encrypted backup restores after deleting everything', async ({ page }) => 
 
 test('dark theme is applied and remembered', async ({ page }) => {
   await onboard(page, false);
-  await tab(page, 'Настройки');
+  await tab(page, 'Ещё');
   await page.getByRole('radio', { name: 'Тёмная' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.reload();
@@ -137,7 +137,7 @@ test('works offline and makes no external requests', async ({ page, context }) =
   await page.reload();
   await page.getByRole('button', { name: /^Отметить выполненным: A/ }).click();
   await expect(page.getByRole('img', { name: 'Выполнено 1 из 1' })).toBeVisible();
-  for (const [p, h] of [['/stats', 'Статистика'], ['/journal', 'Дневник наблюдений'], ['/body', 'Карта тела']] as const) { await open(page, p); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
+  for (const [p, h] of [['/stats', 'Статистика'], ['/journal', 'Самочувствие'], ['/body', 'Карта тела']] as const) { await open(page, p); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
   await open(page, '/report');
   const pdf = await saved(page, () => page.getByRole('button', { name: 'Скачать PDF' }).click());
   expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');

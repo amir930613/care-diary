@@ -10,7 +10,7 @@ import { go } from '../lib/router';
 import type { Instruction, InstructionStatus, SourceRecord } from '../lib/types';
 import { useFeedback } from '../ui/feedback';
 import { useProducts, useSettings } from '../ui/hooks';
-import { Button, Card, Empty, Facts, List, Notice, Page, Section, StatusBadge, Switch, TextField } from '../ui/kit';
+import { Button, Card, Empty, Facts, Fold, Notice, Page, Section, StatusBadge, Switch, TextField } from '../ui/kit';
 import { PhotoAdder, PhotoStrip } from '../ui/photos';
 
 export function SourceCard({ s, all }: { s: SourceRecord; all?: SourceRecord[] }) {
@@ -39,7 +39,7 @@ export function InstructionScreen({ id }: { id: string }) {
   const clarify = sources.flatMap((s) => s.clarify);
   const c = ins.confirmed;
   const change = async (status: InstructionStatus, title: string, text: string) => {
-    if (!(await ask({ title, text, confirm: status === 'paused' ? 'Приостановить' : status === 'cancelled' ? 'Отменить назначение' : 'Возобновить', danger: status === 'cancelled' }))) return;
+    if (!(await ask({ title, text, confirm: status === 'paused' ? 'Приостановить' : status === 'cancelled' ? 'Убрать' : 'Возобновить', danger: status === 'cancelled' }))) return;
     try { await setInstructionStatus(id, status); toast(STATUS_LABEL[status]); } catch (e) { fail(e); }
   };
   const remove = async () => {
@@ -59,16 +59,20 @@ export function InstructionScreen({ id }: { id: string }) {
         </Card>
       ) : c && (
         <>
-          <Card className="py-2"><Facts rows={confirmedRows(c, products)} /></Card>
-          <p className="mt-2 px-1 text-sm text-soft">{basisLabel(c.basis)}. Приложение не проверяет медицинскую достоверность.</p>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            {c.preparation && ins.status === 'confirmed' && <Button small className="col-span-2" icon={FlaskConical} onClick={() => go(`/prep/${id}`)}>Подготовка средства</Button>}
-            <Button small variant="secondary" icon={PencilLine} onClick={() => go(`/verify/${id}`)}>Изменить</Button>
+          <Card>
+            <p className="text-xl leading-snug font-semibold">{c.dose}</p>
+            <p className="mt-1">{c.route}{c.regions.length > 0 && `: ${c.regions.map((r) => regionLabel(r).toLowerCase()).join(', ')}`}</p>
+            <p className="mt-1 text-soft">{c.slots.map((x) => `${PERIOD_LABEL[x.period]}${x.time ? ` ${x.time}` : ''}`).join(', ')}</p>
+            {ins.status !== 'cancelled' && <Button className="mt-5 w-full" icon={PencilLine} onClick={() => go(`/edit/${id}`)}>Изменить дозу или время</Button>}
+          </Card>
+          <div className="mt-3 grid gap-2">
+            {c.preparation && ins.status === 'confirmed' && <Button variant="secondary" icon={FlaskConical} onClick={() => go(`/prep/${id}`)}>Как приготовить</Button>}
             {ins.status === 'confirmed'
-              ? <Button small variant="secondary" icon={CirclePause} onClick={() => void change('paused', 'Приостановить назначение?', 'Задачи и напоминания исчезнут, история сохранится.')}>Приостановить</Button>
-              : <Button small variant="secondary" icon={Play} onClick={() => void change('confirmed', 'Возобновить назначение?', 'Убедитесь, что указания не изменились.')}>Возобновить</Button>}
-            {ins.status !== 'cancelled' && <Button small variant="quiet" className="col-span-2 text-red!" icon={Ban} onClick={() => void change('cancelled', 'Отменить назначение?', 'Задачи исчезнут, история сохранится. Если назначение дал врач, сначала посоветуйтесь с ним.')}>Отменить назначение</Button>}
+              ? <Button variant="secondary" icon={CirclePause} onClick={() => void change('paused', 'Поставить на паузу?', 'Из списка на сегодня средство пропадёт. История сохранится, вернуть можно в любой момент.')}>Приостановить</Button>
+              : <Button variant="secondary" icon={Play} onClick={() => void change('confirmed', 'Продолжить приём?', 'Убедитесь, что указания не изменились.')}>Возобновить</Button>}
+            {ins.status !== 'cancelled' && <Button variant="quiet" className="text-red!" icon={Ban} onClick={() => void change('cancelled', 'Убрать из схемы?', 'История сохранится. Если средство назначил врач, сначала посоветуйтесь с ним.')}>Убрать из схемы</Button>}
           </div>
+          <Fold title="Все сведения"><Facts rows={confirmedRows(c, products)} /><p className="mt-2 text-sm text-soft">{basisLabel(c.basis)}. Приложение не проверяет медицинскую достоверность.</p></Fold>
           {ins.status === 'confirmed' && <Reminders ins={ins} />}
         </>
       )}
@@ -77,7 +81,7 @@ export function InstructionScreen({ id }: { id: string }) {
       )}
       {sources.length > 0 && <Section title={sources.some((s) => s.origin) ? 'Исходные записи' : 'Исходная рукописная запись'}><div className="grid gap-3">{sources.map((s) => <SourceCard key={s.id} s={s} all={all} />)}</div></Section>}
       {history.length > 0 && (
-        <Section title="История статуса"><List>{history.map((v) => <div key={v.id} className="px-4 py-3"><p className="font-medium">{STATUS_LABEL[v.status]}</p><p className="text-sm text-soft">{fmtDateTime(v.at)}</p>{v.confirmed && <p className="text-sm text-soft">{v.confirmed.dose}, {v.confirmed.route}. {v.confirmed.clinician || basisLabel(v.confirmed.basis)}</p>}</div>)}</List></Section>
+        <Fold title="История изменений"><div className="-mx-4 divide-y divide-line">{history.map((v) => <div key={v.id} className="px-4 py-3"><p className="font-medium">{STATUS_LABEL[v.status]}</p><p className="text-sm text-soft">{fmtDateTime(v.at)}</p>{v.confirmed && <p className="text-sm text-soft">{v.confirmed.dose}, {v.confirmed.route}. {v.confirmed.clinician || basisLabel(v.confirmed.basis)}</p>}</div>)}</div></Fold>
       )}
     </Page>
   );

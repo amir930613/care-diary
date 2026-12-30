@@ -114,14 +114,18 @@ export function dayMark(t: Totals): DayMark {
   return t.skipped ? 'skipped' : 'none';
 }
 
-export function nextTask(tasks: Task[]): Task | undefined {
-  return tasks.find((t) => t.state === 'pending');
+export interface TaskGroup { key: Period; tasks: Task[] }
+export function groupTasks(tasks: Task[]): TaskGroup[] {
+  return (['morning', 'afternoon', 'evening'] as const).map((key) => ({ key, tasks: tasks.filter((t) => t.snapshot.period === key) })).filter((g) => g.tasks.length);
 }
 
-export interface TaskGroup { key: Period | 'external'; tasks: Task[] }
-export function groupTasks(tasks: Task[]): TaskGroup[] {
-  const keys: TaskGroup['key'][] = ['morning', 'afternoon', 'evening', 'external'];
-  return keys.map((key) => ({ key, tasks: tasks.filter((t) => (t.snapshot.external ? 'external' : t.snapshot.period) === key) }));
+/** Marks each time of day: the latest one that has come is «now», earlier unfinished ones are «late», otherwise the nearest one is «next». */
+export function groupMarks(groups: TaskGroup[], now: Date): Partial<Record<Period, 'now' | 'late' | 'next'>> {
+  const waiting = groups.filter((g) => g.tasks.some((t) => t.state === 'pending'));
+  // Half an hour ahead still counts, so that things can be marked a little early.
+  const due = waiting.filter((g) => g.tasks.some((t) => t.state === 'pending' && minutesOf(t.time) <= minutesOf(toTimeKey(now)) + 30));
+  if (!due.length) return waiting[0] ? { [waiting[0].key]: 'next' } : {};
+  return Object.fromEntries(due.map((g, i) => [g.key, i === due.length - 1 ? 'now' : 'late']));
 }
 
 export const isOverdue = (t: Task, now: Date): boolean =>

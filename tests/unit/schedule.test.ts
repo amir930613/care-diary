@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../src/lib/db';
 import { FOREVER, dueReminders } from '../../src/lib/reminders';
-import { buildDay, dayMark, groupTasks, nextTask, totals, type RegimenData } from '../../src/lib/schedule';
+import { buildDay, dayMark, groupMarks, groupTasks, totals, type RegimenData } from '../../src/lib/schedule';
 import type { Instruction, InstructionVersion, TaskLog } from '../../src/lib/types';
 import { confirmed } from './fixtures';
 
@@ -14,8 +14,14 @@ const now = new Date(2026, 5, 10, 12);
 test('confirmed slots become tasks, default period time is used', () => {
   const t = buildDay('2026-06-10', data(), [], now);
   expect(t.map((x) => [x.time, x.state])).toEqual([['09:00', 'pending'], ['20:00', 'pending']]);
-  expect(nextTask(t)?.time).toBe('09:00');
-  expect(groupTasks(t).map((g) => g.tasks.length)).toEqual([1, 0, 1, 0]);
+  expect(groupTasks(t).map((g) => g.tasks.length)).toEqual([1, 1]);
+});
+test('a time of day is «now» only when it has come', () => {
+  const at = (h: number, m = 0) => { const n = new Date(2026, 5, 10, h, m); return groupMarks(groupTasks(buildDay('2026-06-10', data(), [], n)), n); };
+  expect(at(7)).toEqual({ morning: 'next' });
+  expect(at(8, 30)).toEqual({ morning: 'now' });
+  expect(at(12)).toEqual({ morning: 'now' });
+  expect(at(21)).toEqual({ morning: 'late', evening: 'now' });
 });
 test('only the confirmed status is actionable', () => {
   for (const status of ['needs', 'paused', 'cancelled'] as const) expect(buildDay('2026-06-10', data(ins({ status })), [], now)).toEqual([]);

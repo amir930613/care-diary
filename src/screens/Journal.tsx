@@ -10,10 +10,39 @@ import { go } from '../lib/router';
 import type { JournalEntry } from '../lib/types';
 import { useFeedback } from '../ui/feedback';
 import { useNow } from '../ui/hooks';
-import { Button, Card, Chip, cx, Empty, IconButton, Page, Section, Segmented, Stepper, TabHeader, TextArea, TextField } from '../ui/kit';
+import { Button, Card, Chip, cx, Empty, IconButton, Page, Section, Segmented, Stepper, TextArea, TextField } from '../ui/kit';
 import { PhotoAdder, PhotoStrip } from '../ui/photos';
 
 const FACES = [Angry, Frown, Meh, Smile, Laugh];
+
+function Faces({ value, onPick }: { value?: number; onPick: (v: number) => void }) {
+  return (
+    <div className="grid grid-cols-5 gap-1">{FACES.map((F, i) => { const on = value === i + 1; return (
+      <button key={i} type="button" aria-pressed={on} onClick={() => onPick(i + 1)} className="flex flex-col items-center gap-1.5 rounded-2xl py-1 active:scale-95"><span className={cx('grid size-12 place-items-center rounded-full transition', on ? 'bg-green text-on-green' : 'bg-sunken text-soft')}><F size={26} strokeWidth={1.6} aria-hidden /></span><span className={cx('text-[12px]', on ? 'font-semibold' : 'text-soft')}>{WELLBEING[i]}</span></button>
+    ); })}</div>
+  );
+}
+
+/** One tap makes a record; details are optional. A second tap within ten minutes corrects the same record. */
+export function QuickWellbeing({ today }: { today: string }) {
+  const { toast, fail } = useFeedback();
+  const last = useLiveQuery(async () => (await db.journal.where('date').equals(today).toArray()).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null, [today]);
+  if (last === undefined) return <Card className="h-[116px]">{null}</Card>;
+  const pick = async (wellbeing: number) => {
+    try {
+      const recent = last && Date.now() - Date.parse(last.createdAt) < 600_000;
+      if (recent) await db.journal.update(last.id, { wellbeing, updatedAt: new Date().toISOString() });
+      else await db.journal.add({ ...fresh(today), wellbeing });
+      toast('Записано');
+    } catch (e) { fail(e); }
+  };
+  return (
+    <Card>
+      <Faces value={last?.wellbeing} onPick={(v) => void pick(v)} />
+      <Button small variant="quiet" className="mt-2 w-full" onClick={() => go(last ? `/journal/${last.id}` : '/journal/new')}>{last ? `Дополнить запись в ${last.time}` : 'Температура, сон, питание'}</Button>
+    </Card>
+  );
+}
 
 export function Journal() {
   const today = toDateKey(useNow(60_000));
@@ -28,8 +57,7 @@ export function Journal() {
   const groups = new Map<string, JournalEntry[]>();
   for (const e of data.all.slice(0, limit)) groups.set(e.date, [...(groups.get(e.date) ?? []), e]);
   return (
-    <>
-      <TabHeader title="Дневник наблюдений" action={<div className="flex shrink-0"><IconButton icon={ChartSpline} label="Графики наблюдений" onClick={() => go('/journal/charts')} /><IconButton icon={Plus} label="Новая запись" className="bg-green text-on-green! hover:bg-green" onClick={() => go('/journal/new')} /></div>} />
+    <Page title="Самочувствие" fallback="/calendar" action={<div className="flex shrink-0"><IconButton icon={ChartSpline} label="Графики наблюдений" onClick={() => go('/journal/charts')} /><IconButton icon={Plus} label="Новая запись" className="bg-green text-on-green! hover:bg-green" onClick={() => go('/journal/new')} /></div>}>
       {data.all.length === 0 ? <Card className="p-0!"><Empty icon={NotebookPen} title="Первая запись" text="Отмечайте самочувствие, сон, питание и вопросы врачу. Заполнять всё не нужно." action={<Button icon={Plus} onClick={() => go('/journal/new')}>Новая запись</Button>} /></Card>
         : [...groups].map(([date, list]) => (
           <section key={date} className="mb-7"><h2 className="mb-2.5 px-1 font-semibold">{relativeDay(date, today)}</h2>
@@ -50,7 +78,7 @@ export function Journal() {
           </section>
         ))}
       {data.all.length > limit && <Button variant="secondary" className="w-full" onClick={() => setLimit(limit + 40)}>Показать ещё</Button>}
-    </>
+    </Page>
   );
 }
 
@@ -107,9 +135,11 @@ function EntryForm({ initial, isNew }: { initial: JournalEntry; isNew: boolean }
         <TextField label="Время" type="time" value={e.time} onChange={(v) => { if (isTimeKey(v)) set({ time: v }); }} />
       </div>
       <Card className="grid gap-6">
-        <fieldset><legend className="mb-3 font-medium">Самочувствие</legend><div className="grid grid-cols-5 gap-1">
-          {FACES.map((F, i) => { const on = e.wellbeing === i + 1; return <button key={i} type="button" aria-pressed={on} onClick={() => set({ wellbeing: on ? undefined : i + 1 })} className="flex flex-col items-center gap-1.5 rounded-2xl py-1 active:scale-95"><span className={cx('grid size-12 place-items-center rounded-full transition', on ? 'bg-green text-on-green' : 'bg-sunken text-soft')}><F size={26} strokeWidth={1.6} aria-hidden /></span><span className={cx('text-[12px]', on ? 'font-semibold' : 'text-soft')}>{WELLBEING[i]}</span></button>; })}
-        </div></fieldset>
+        <fieldset><legend className="mb-3 font-medium">Самочувствие</legend><Faces value={e.wellbeing} onPick={(wellbeing) => set({ wellbeing: e.wellbeing === wellbeing ? undefined : wellbeing })} /></fieldset>
+        <TextArea label="Заметка" rows={2} value={e.other ?? ''} onChange={(other) => set({ other })} placeholder="Что заметили" />
+      </Card>
+      <p className="mt-6 px-1 text-soft">Остальное заполняйте, только если нужно.</p>
+      <Card className="mt-3">
         <Scale label="Настроение" names={MOOD} value={e.mood} onChange={(mood) => set({ mood })} />
       </Card>
       <Section title="Сон"><Card className="grid gap-6">
@@ -129,9 +159,8 @@ function EntryForm({ initial, isNew }: { initial: JournalEntry; isNew: boolean }
         <Stepper label="Температура" suffix="°C" step={0.1} min={34} max={43} start={36.6} value={e.temperature} onChange={(temperature) => set({ temperature })} />
         <Scale label="Активность" names={ACTIVITY} value={e.activity} onChange={(activity) => set({ activity })} />
       </Card></Section>
-      <Section title="Заметки"><Card className="grid gap-4">
-        <TextArea label="Другие наблюдения" value={e.other ?? ''} onChange={(other) => set({ other })} />
-        <TextArea label="Вопрос врачу" rows={2} value={e.question ?? ''} onChange={(question) => set({ question })} hint="Попадёт в отчёт для специалиста" />
+      <Section title="Вопрос врачу"><Card>
+        <TextArea label="Что спросить" rows={2} value={e.question ?? ''} onChange={(question) => set({ question })} hint="Попадёт в отчёт для специалиста" />
       </Card></Section>
       <Section title="Фотографии"><Card className="grid gap-4">
         <PhotoStrip owner="journal" ownerId={e.id} />

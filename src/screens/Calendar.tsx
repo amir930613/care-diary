@@ -28,7 +28,7 @@ export function CalendarScreen() {
   const t = totals(monthTasks);
   return (
     <>
-      <TabHeader title="Календарь" />
+      <TabHeader title="История" sub="Нажмите на день, чтобы открыть его" />
       <Card className="px-3.5 pt-3 pb-5">
         <div className="mb-2 flex items-center justify-between">
           <IconButton icon={ChevronLeft} label="Предыдущий месяц" onClick={() => setMonth(addMonths(month, -1))} />
@@ -56,8 +56,9 @@ export function CalendarScreen() {
       </Card>
       {t.total > 0 && <p className="mt-4 px-1 text-soft">За месяц выполнено {t.done} из {countOf(t.total, 'записи', 'записей', 'записей')}.</p>}
       <List className="mt-5">
-        <Row icon={ChartNoAxesColumn} title="Статистика" sub="По неделям, месяцам и средствам" to="/stats" />
-        <Row icon={FileText} title="Отчёт для врача" sub="PDF, печать, таблица" to="/report" />
+        <Row icon={NotebookPen} title="Самочувствие" sub="Все записи и графики" to="/journal" />
+        <Row icon={FileText} title="Отчёт для врача" sub="Сохранить в PDF или распечатать" to="/report" />
+        <Row icon={ChartNoAxesColumn} title="Статистика приёма" to="/stats" />
       </List>
     </>
   );
@@ -77,9 +78,9 @@ export function DayScreen({ date }: { date: string }) {
     </>}>
       <p className="px-1 pb-4 text-soft">{fmtWeekday(date)}, {fmtDate(date)}{t.total > 0 && `. Выполнено ${t.done} из ${t.total}`}</p>
       {tasks.length ? <ul className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{tasks.map((x) => <TaskCard key={x.id} task={x} now={now} />)}</ul>
-        : <Card><p className="text-soft">В этот день назначений в схеме не было.</p></Card>}
+        : <Card><p className="text-soft">В этот день ничего не нужно было принимать.</p></Card>}
       {t.unmarked > 0 && <p className="mt-3 px-1 text-sm text-soft">Если приём пропущен, не увеличивайте следующую дозу без указания специалиста.</p>}
-      <Section title="Наблюдения" action={<Button small variant="quiet" className="-mr-3" icon={NotebookPen} onClick={() => go(`/journal/new?date=${date}`)}>Добавить</Button>}>
+      <Section title="Самочувствие" action={<Button small variant="quiet" className="-mr-3" icon={NotebookPen} onClick={() => go(`/journal/new?date=${date}`)}>Добавить</Button>}>
         {entries.length ? <div className="grid gap-3">{entries.map((j) => <Card key={j.id} className="pt-3"><div className="flex items-center justify-between"><h3 className="nums font-semibold">{j.time}</h3><Button small variant="quiet" className="-mr-3" onClick={() => go(`/journal/${j.id}`)}>Изменить</Button></div><Facts rows={journalRows(j)} /><PhotoStrip owner="journal" ownerId={j.id} /></Card>)}</div>
           : <Card><p className="text-soft">Записей нет.</p></Card>}
       </Section>

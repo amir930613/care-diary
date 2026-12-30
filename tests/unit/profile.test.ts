@@ -4,7 +4,7 @@ import { warpPath, warpPoint } from '../../src/lib/body';
 import { patchSettings } from '../../src/lib/db';
 import { shiftDate, toDateKey } from '../../src/lib/format';
 import { bodyKind, fmtAge, needsDoctor } from '../../src/lib/person';
-import { acceptPlan, fromBrochure, fromDoctor, planCautions } from '../../src/lib/plan';
+import { acceptPlan, editEntry, fromBrochure, fromDoctor, planCautions } from '../../src/lib/plan';
 import { copyCatalogue, saveProfile } from '../../src/lib/profiles';
 import { importRegimen, validateRegimen } from '../../src/lib/regimen';
 import { REGIONS } from '../../src/lib/regions';
@@ -100,4 +100,17 @@ test('child figures stay inside the drawing with valid outlines', () => {
   expect(warpPoint(100, 300, 'adult')).toEqual([100, 300]);
   const [l] = warpPoint(120, 300, 'infant'), [m] = warpPoint(200, 300, 'infant');
   expect(l + m).toBeCloseTo(320);
+});
+
+test('a small change keeps the days, times and preparation of an entry', () => {
+  const c = confirmed({ weekdays: [1], phases: [{ from: '2026-01-01', to: '2026-01-05', slots: ['a'], dose: 'шаг' }] });
+  const e = { route: c.route, external: false, regions: [] };
+  expect(editEntry(c, { ...e, dose: c.dose, periods: ['morning', 'evening'] })).toEqual(c);
+  const next = editEntry(c, { ...e, dose: ' 2 ', periods: ['morning', 'afternoon'] });
+  expect(next).toMatchObject({ dose: '2', weekdays: [1], slots: [{ id: 'a', time: '09:00' }, { id: 'afternoon' }], phases: [{ slots: ['a', 'afternoon'] }] });
+  expect(next.phases?.[0]?.dose).toBeUndefined();
+  const seller = { ...c, basis: 'brochure' as const, clinician: '', ageSuitability: '' };
+  const byDoctor = editEntry(seller, { ...e, dose: '3', periods: ['morning'], who: { clinician: 'Врач', date: today } });
+  expect(byDoctor).toMatchObject({ basis: 'clinician', clinician: 'Врач' });
+  expect(byDoctor.phases).toBeUndefined();
 });

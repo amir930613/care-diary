@@ -5,7 +5,7 @@ test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e; }); });
 
 test('onboarding, import and pending records', async ({ page }) => {
   await onboard(page);
-  await expect(page.getByText('На сегодня назначений нет')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Составить схему' })).toBeVisible();
   await expect(page.getByTestId('task')).toHaveCount(0);
   await open(page, '/prep/i4');
   await expect(page.getByText('Подготовка недоступна')).toBeVisible();
@@ -36,7 +36,7 @@ test('confirmation requires every field and keeps a draft', async ({ page }) => 
   await page.waitForTimeout(700);
   await page.reload();
   await expect(page.getByLabel('Точная доза')).toHaveValue('черновик');
-  await tab(page, 'Сегодня');
+  await open(page, '/today');
   await expect(page.getByTestId('task')).toHaveCount(0);
 });
 
@@ -60,9 +60,11 @@ test('done, undo, skip, move, note, edit history and persistence', async ({ page
   await expect(page.getByRole('img', { name: 'Выполнено 0 из 3' })).toBeVisible();
   await page.getByRole('button', { name: /^Отметить выполненным: A, 08:00/ }).click();
   await expect(page.getByRole('img', { name: 'Выполнено 1 из 3' })).toBeVisible();
-  await expect(tasks.nth(0)).toContainText(/Выполнено в 10:0\d/);
+  await page.getByRole('button', { name: 'Утро: всё отмечено' }).click();
+  await expect(tasks.nth(0)).toContainText(/Сделано в 10:0\d/);
   await page.getByRole('status').getByRole('button', { name: 'Отменить' }).click();
   await expect(page.getByRole('img', { name: 'Выполнено 0 из 3' })).toBeVisible();
+  await tasks.nth(0).getByRole('button', { expanded: false }).click();
   await tasks.nth(0).getByRole('button', { name: 'Пропустить' }).click();
   await expect(tasks.nth(0)).toContainText('Пропущено');
   const noon = tasks.nth(1);
@@ -76,10 +78,11 @@ test('done, undo, skip, move, note, edit history and persistence', async ({ page
   await page.getByRole('radio', { name: 'Выполнено' }).click();
   await page.getByLabel('Фактическое время').fill('15:45');
   await page.getByRole('button', { name: 'Сохранить' }).click();
-  await expect(noon).toContainText('Выполнено в 15:45');
+  await page.getByRole('button', { name: 'Обед: всё отмечено' }).click();
+  await expect(noon).toContainText('Сделано в 15:45');
   await page.reload();
   await expect(page.getByRole('img', { name: 'Выполнено 1 из 3' })).toBeVisible();
-  await tab(page, 'Календарь');
+  await tab(page, 'История');
   await page.getByRole('button', { name: /^10 июня 2026: выполнено частично/ }).click();
   await expect(page.getByTestId('task').nth(1)).toContainText('15:45');
   await page.getByTestId('task').nth(1).getByRole('button', { expanded: false }).click();
@@ -99,7 +102,8 @@ test('swipe marks a task', async ({ page }) => {
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) await page.mouse.move(b.x + 100 + i * 20, b.y + 40);
   await page.mouse.up();
-  await expect(t).toContainText('Выполнено в');
+  await page.getByRole('button', { name: 'Утро: всё отмечено' }).click();
+  await expect(t).toContainText('Сделано в');
 });
 
 test('preparation, timer and interval between products', async ({ page }) => {
@@ -150,7 +154,7 @@ test('pausing and cancelling removes tasks but keeps history', async ({ page }) 
   await expect(page.getByText('Приостановлено').first()).toBeVisible();
   await tab(page, 'Сегодня');
   // A fully marked section opens collapsed.
-  await page.getByRole('button', { name: /^Утро/ }).click();
+  await page.getByRole('button', { name: 'Утро: всё отмечено' }).click();
   await expect(page.getByTestId('task')).toHaveCount(1);
   await expect(page.getByRole('img', { name: 'Выполнено 1 из 1' })).toBeVisible();
 });
@@ -176,9 +180,11 @@ test('in-app reminder appears, snoozes and returns', async ({ page }) => {
 test('product photos can be added, promoted and removed', async ({ page }) => {
   await onboard(page, false);
   await open(page, '/product/boswellia');
+  await page.getByText('О средстве', { exact: true }).click();
   await expect(page.getByText('Saffron — шафран')).toBeVisible();
   await open(page, '/product/stimullife');
   await expect(page.getByText('Фотографии упаковки пока нет')).toBeVisible();
+  await page.getByText('Фотографии', { exact: true }).click();
   await page.getByLabel('Выбрать фото').setInputFiles(pngFile);
   await expect(page.getByRole('img', { name: 'Упаковка STIMULLIFE' })).toBeVisible();
   await page.getByRole('button', { name: 'Состав' }).click();

@@ -31,14 +31,14 @@ export function useTaskActions() {
       ? (await db.instructions.where('status').equals('confirmed').toArray()).find((i) => i.confirmed?.followUp?.afterInstructionId === task.instructionId) : undefined;
     const f = next?.confirmed?.followUp;
     if (next && f) toast(`Выполнено. Далее: ${next.title}`, { action: { label: `Таймер ${f.minutes} мин`, run: () => void startTimer(next.title, f.minutes, next.id).catch(fail) } });
-    else toast(status === 'done' ? 'Отмечено как выполненное' : 'Отмечено как пропущенное', { action: undo });
+    else toast(status === 'done' ? 'Готово, отмечено' : 'Отмечено: пропущено', { action: undo });
   };
   return { save, mark };
 }
 
-export function TaskCard({ task, now, expanded = false }: { task: Task; now: Date; expanded?: boolean }) {
+export function TaskCard({ task, now, calm }: { task: Task; now: Date; /** Not due yet: the button stays quiet. */ calm?: boolean }) {
   const { mark, save } = useTaskActions();
-  const [open, setOpen] = useState(expanded);
+  const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState<'move' | 'edit' | null>(null);
   const x = useMotionValue(0);
   const right = useTransform(x, [20, 90], [0, 1]), left = useTransform(x, [-90, -20], [1, 0]);
@@ -60,19 +60,20 @@ export function TaskCard({ task, now, expanded = false }: { task: Task; now: Dat
         className="relative bg-surface">
         <div className="flex items-center gap-3 p-3 pr-3.5">
           <button type="button" aria-expanded={open} onClick={() => { if (!dragged.current) setOpen(!open); }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-            <ProductThumbs ids={s.productIds} className="h-[62px] w-[50px]" />
+            <ProductThumbs ids={s.productIds} className="h-[76px] w-[61px]" />
             <span className="min-w-0 flex-1">
               <span className={cx('block leading-snug font-semibold', task.state === 'skipped' && 'text-soft')}>{s.title}</span>
-              <span className="mt-0.5 block text-sm text-soft">{s.dose}, {s.route}</span>
+              <span className="mt-0.5 block">{s.dose}</span>
+              <span className="block text-sm text-soft">{s.route.toLowerCase()}{s.regions.length > 0 && `: ${s.regions.map((r) => regionLabel(r).toLowerCase()).join(', ')}`}</span>
               <span className={cx('nums mt-0.5 flex items-center gap-1.5 text-sm font-medium', task.state === 'done' ? 'text-green' : task.state === 'skipped' || late ? 'text-clay' : 'text-ink')}>
-                {task.state === 'done' ? `Выполнено в ${task.log?.at ? fmtTime(task.log.at) : task.time}` : task.state === 'skipped' ? 'Пропущено' : task.state === 'unmarked' ? `${task.time}, нет отметки` : late ? `${task.time}, время прошло` : task.time}
+                {task.state === 'done' ? `Сделано в ${task.log?.at ? fmtTime(task.log.at) : task.time}` : task.state === 'skipped' ? 'Пропущено' : task.state === 'unmarked' ? `${task.time}, нет отметки` : late ? `${task.time}, пора` : task.time}
                 {active && task.log?.postponedTo && <span className="font-normal text-soft">(перенесено)</span>}
                 <ChevronDown size={15} aria-hidden className={cx('text-faint transition-transform duration-200', open && 'rotate-180')} />
               </span>
             </span>
           </button>
           {active ? (
-            <button type="button" aria-label={`Отметить выполненным: ${s.title}, ${task.time}`} onClick={() => void mark(task, 'done')} className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-sage text-transparent transition hover:text-sage active:scale-90"><Check size={20} strokeWidth={2.6} aria-hidden /></button>
+            <button type="button" aria-label={`Отметить выполненным: ${s.title}, ${task.time}`} onClick={() => void mark(task, 'done')} className={cx('flex min-h-12 shrink-0 items-center rounded-2xl px-4 font-semibold transition active:scale-95', calm ? 'bg-mist text-green' : 'bg-green text-on-green')}>Готово</button>
           ) : (
             <motion.span key={task.state} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 22 }} aria-hidden
               className={cx('grid size-11 shrink-0 place-items-center rounded-full', task.state === 'done' ? 'bg-green text-on-green' : 'bg-clay-bg text-clay')}>
@@ -84,9 +85,8 @@ export function TaskCard({ task, now, expanded = false }: { task: Task; now: Dat
           {open && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">
               <div className="grid gap-3 px-3.5 pb-4">
-                {(s.regions.length > 0 || prep || task.log?.note || task.log?.reason) && (
+                {(prep || task.log?.note || task.log?.reason) && (
                   <div className="grid gap-1.5 text-sm">
-                    {s.regions.length > 0 && <p><span className="text-soft">Области: </span>{s.regions.map(regionLabel).join(', ')}</p>}
                     {prep && <p><span className="text-soft">Подготовка: </span>{prep.steps.join('. ')}</p>}
                     {task.log?.reason && <p><span className="text-soft">Причина: </span>{task.log.reason}</p>}
                     {task.log?.note && <p><span className="text-soft">Заметка: </span>{task.log.note}</p>}
@@ -95,15 +95,14 @@ export function TaskCard({ task, now, expanded = false }: { task: Task; now: Dat
                 {active && prep && task.state === 'pending' && <Button small variant="secondary" icon={FlaskConical} onClick={() => go(`/prep/${task.instructionId}`)}>Подготовка средства</Button>}
                 <div className="grid grid-cols-2 gap-2">
                   {active ? <>
-                    <Button small icon={Check} onClick={() => void mark(task, 'done')}>Выполнено</Button>
                     <Button small variant="secondary" icon={SkipForward} onClick={() => void mark(task, 'skipped')}>Пропустить</Button>
                     {task.state === 'pending' ? <Button small variant="secondary" icon={AlarmClock} onClick={() => setSheet('move')}>Перенести</Button> : <Button small variant="secondary" icon={PencilLine} onClick={() => setSheet('edit')}>Изменить</Button>}
                   </> : <>
                     <Button small variant="secondary" icon={PencilLine} onClick={() => setSheet('edit')}>Изменить</Button>
                     <Button small variant="secondary" icon={Undo2} onClick={() => void save(task, { status: 'pending' })}>Снять отметку</Button>
                   </>}
-                  <Button small variant="secondary" icon={ArrowRight} className={active ? '' : 'col-span-2'} onClick={() => go(`/instruction/${task.instructionId}`)}>Подробнее</Button>
-                  {active && task.state === 'pending' && <Button small variant="quiet" icon={PencilLine} className="col-span-2" onClick={() => setSheet('edit')}>{task.log?.note ? 'Изменить заметку' : 'Добавить заметку'}</Button>}
+                  <Button small variant="secondary" icon={ArrowRight} className="col-span-2" onClick={() => go(`/instruction/${task.instructionId}`)}>Доза и время</Button>
+                  {active && task.state === 'pending' && <Button small variant="secondary" icon={PencilLine} className="col-span-2" onClick={() => setSheet('edit')}>{task.log?.note ? 'Изменить заметку' : 'Добавить заметку'}</Button>}
                 </div>
               </div>
             </motion.div>

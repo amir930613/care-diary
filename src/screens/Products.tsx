@@ -1,57 +1,49 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Boxes, FlaskConical, PencilLine, Plus, ScrollText } from 'lucide-react';
+import { Boxes, ChevronRight, FlaskConical, PencilLine, PersonStanding, Plus, ScrollText, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { createInstruction } from '../lib/actions';
 import { db } from '../lib/db';
-import { fmtDate, fmtFrequency, fmtShort, fmtTime, isDateKey, toDateKey } from '../lib/format';
+import { fmtDate, fmtShort, fmtTime, isDateKey, toDateKey } from '../lib/format';
 import { stockIssues } from '../lib/inventory';
-import { CLARIFY, sourceLabel, UNKNOWN, basisLabel } from '../lib/labels';
+import { basisLabel, CLARIFY, PERIOD_LABEL, sourceLabel, STATUS_LABEL, UNKNOWN } from '../lib/labels';
 import { TASK_STATE_LABEL } from '../lib/report';
 import { needsDoctor } from '../lib/person';
 import { go } from '../lib/router';
-import type { Instruction, InstructionStatus, Product, Stock } from '../lib/types';
+import type { Instruction, Product, Settings, Stock } from '../lib/types';
 import { useFeedback } from '../ui/feedback';
 import { photoUrl, usePhotos, useProducts, useRegimen } from '../ui/hooks';
-import { Button, Card, cx, Empty, Facts, IconButton, List, Notice, Page, Row, Section, StatusBadge, Switch, TabHeader, TextArea, TextField } from '../ui/kit';
-import { PhotoAdder, PhotoStrip, ProductThumb } from '../ui/photos';
+import { Button, Card, cx, Empty, Facts, Fold, IconButton, List, Notice, Page, Row, Section, Switch, TabHeader, TextArea, TextField } from '../ui/kit';
+import { PhotoAdder, PhotoStrip, ProductThumb, ProductThumbs } from '../ui/photos';
 
-/** One status for the catalogue tile, most relevant first. */
-function productStatus(p: Product, ins: Instruction[]): InstructionStatus | 'none' {
-  const own = ins.filter((i) => i.productIds.includes(p.id)).map((i) => i.status);
-  return (['confirmed', 'needs', 'paused', 'cancelled'] as const).find((s) => own.includes(s)) ?? 'none';
-}
-const DOT: Record<InstructionStatus | 'none', [string, string]> = {
-  confirmed: ['bg-green', 'В схеме'], needs: ['bg-clay', 'Не в схеме'], paused: ['bg-faint', 'Приостановлено'], cancelled: ['bg-faint', 'Отменено'], none: ['bg-line', 'Не в схеме'],
-};
+const whenText = (i: Instruction, times: Settings['periodTimes']): string => (i.confirmed?.slots ?? []).map((x) => `${PERIOD_LABEL[x.period].toLowerCase()} ${x.time ?? times[x.period]}`).join(', ');
 
 export function Products() {
   const products = useProducts();
   const reg = useRegimen();
   const written = useLiveQuery(() => db.sources.count());
   if (!products || !reg || written === undefined) return <div aria-busy="true" className="min-h-dvh" />;
+  const own = reg.instructions.filter((i) => i.confirmed && (i.status === 'confirmed' || i.status === 'paused'));
   return (
     <>
       <TabHeader title="Средства" />
-      <List className="mb-6">
-        <Row icon={Boxes} title="Запасы средств" to="/inventory" />
-        <Row icon={FlaskConical} title="Подготовка средства" to="/prep" />
+      {own.length > 0 && <Section title="Принимаем" className="mt-0!"><ul className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{own.map((i) => (
+        <li key={i.id}><button type="button" onClick={() => go(`/instruction/${i.id}`)} className="flex w-full items-center gap-3.5 p-3 pr-4 text-left transition active:bg-sunken">
+          <ProductThumbs ids={i.confirmed?.productIds ?? i.productIds} className="h-16 w-[52px]" />
+          <span className="min-w-0 flex-1"><span className="block leading-snug font-semibold">{i.title}</span><span className="block text-sm">{i.confirmed?.dose}</span><span className={cx('block text-sm', i.status === 'paused' ? 'text-clay' : 'text-soft')}>{i.status === 'paused' ? 'На паузе' : whenText(i, reg.settings.periodTimes)}</span></span>
+          <ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
+        </button></li>
+      ))}</ul></Section>}
+      <Button className={cx('w-full', own.length > 0 && 'mt-3')} icon={Plus} onClick={() => go('/plan')}>{own.length ? 'Добавить средство' : 'Составить схему'}</Button>
+      <Section title="О каждом средстве"><ul data-testid="catalogue" className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{products.map((p) => (
+        <li key={p.id}><button type="button" onClick={() => go(`/product/${p.id}`)} className="flex w-full items-center gap-3.5 p-3 pr-4 text-left transition active:bg-sunken">
+          <ProductThumb id={p.id} className="h-14 w-[45px]" /><span className="min-w-0 flex-1"><span className="block leading-snug font-medium">{p.name}</span><span className="block text-sm text-soft">{p.identity === 'unresolved' ? CLARIFY : p.ruName}</span></span><ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
+        </button></li>
+      ))}</ul></Section>
+      <List className="mt-6">
+        <Row icon={Boxes} title="Запасы и покупки" to="/inventory" />
+        {own.some((i) => i.confirmed?.preparation) && <Row icon={FlaskConical} title="Как приготовить" to="/prep" />}
+        <Row icon={PersonStanding} title="Карта тела" to="/body" />
         {written > 0 && <Row icon={ScrollText} title="Рукописная схема" to="/sources" />}
       </List>
-      <ul className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3">
-        {products.map((p) => {
-          const [dot, text] = DOT[productStatus(p, reg.instructions)];
-          return (
-            <li key={p.id}>
-              <button type="button" onClick={() => go(`/product/${p.id}`)} className="group block w-full text-left">
-                <ProductThumb id={p.id} hint className="aspect-[4/5] w-full rounded-card shadow-card transition duration-300 group-active:scale-[.97]" />
-                <span className="mt-2.5 block px-1 leading-snug font-semibold">{p.name}</span>
-                <span className="block px-1 text-sm text-soft">{p.ruName}</span>
-                <span className="mt-1 flex items-center gap-1.5 px-1 text-xs text-soft"><span aria-hidden className={cx('size-2 shrink-0 rounded-full', dot)} />{p.identity === 'unresolved' ? CLARIFY : text}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
     </>
   );
 }
@@ -62,80 +54,71 @@ export function ProductScreen({ id }: { id: string }) {
   const reg = useRegimen();
   const sources = useLiveQuery(async () => (await db.sources.orderBy('order').toArray()).filter((s) => s.productIds.includes(id)), [id]);
   const logs = useLiveQuery(async () => (await db.logs.filter((l) => l.status !== 'pending' && l.snapshot.productIds.includes(id)).toArray()).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')), [id]);
-  const { fail } = useFeedback();
   if (p === null) return <Page title="Средство" fallback="/products"><Empty icon={Boxes} title="Средство не найдено" text="Возможно, данные были удалены." /></Page>;
   if (!p || !reg || !sources || !logs || !photos) return <div aria-busy="true" className="min-h-dvh" />;
 
   const own = reg.instructions.filter((i) => i.productIds.includes(id));
-  const active = own.filter((i) => i.confirmed && i.status !== 'needs');
-  const join = (f: (i: Instruction) => string | undefined) => active.map(f).filter(Boolean).join('\n') || (own.length ? CLARIFY : UNKNOWN);
+  const active = own.filter((i) => i.confirmed && (i.status === 'confirmed' || i.status === 'paused'));
   const main = photos[0];
   const s = p.stock;
   return (
-    <Page title={p.ruName} fallback="/products" action={<IconButton icon={PencilLine} label="Изменить карточку" onClick={() => go(`/product/${id}/edit`)} />}>
-      {main ? <img src={photoUrl(main)} alt={`Упаковка ${p.name}`} className="aspect-[4/5] max-h-[56dvh] w-full rounded-card object-cover shadow-card" />
+    <Page title="Средство" fallback="/products" action={<IconButton icon={PencilLine} label="Изменить карточку" onClick={() => go(`/product/${id}/edit`)} />}>
+      {main ? <img src={photoUrl(main)} alt={`Упаковка ${p.name}`} className="aspect-[4/5] max-h-[38dvh] w-full rounded-card object-cover shadow-card" />
         : <div className="grid h-44 place-items-center rounded-card bg-mist px-8 text-center text-green">Фотографии упаковки пока нет. Добавьте её ниже.</div>}
       <div className="px-1 pt-5">
         {main?.caption && <p className="mb-3 text-sm text-soft">{main.caption}</p>}
         <h2 className="text-2xl leading-tight font-semibold">{p.name}</h2>
-        <div className="mt-2.5 flex flex-wrap gap-2">{own.length ? [...new Set(own.map((i) => i.status))].map((x) => <StatusBadge key={x} status={x} />) : <span className="text-soft">{p.catalogNote ?? 'Схема применения не указана'}</span>}</div>
+        {p.ruName !== p.name && <p className="mt-0.5 text-soft">{p.ruName}</p>}
       </div>
       {p.identity === 'unresolved' && <div className="mt-4"><Notice>Средство не опознано. Сверьте упаковку, затем исправьте название в карточке. До этого назначение нельзя подтвердить.</Notice></div>}
 
-      <Section title="О средстве"><Card className="py-2"><Facts rows={[
-        ['Производитель', p.manufacturer ?? UNKNOWN], ['Состав', p.ingredients ?? UNKNOWN], ['Надписи на упаковке', p.packagingText ?? UNKNOWN],
-      ]} /></Card></Section>
+      {active.length > 0 ? <Section title="В вашей схеме"><List>{active.map((i) => (
+        <Row key={i.id} title={i.confirmed?.dose} sub={`${i.confirmed?.route}. ${i.status === 'confirmed' ? whenText(i, reg.settings.periodTimes) : STATUS_LABEL[i.status]}. ${basisLabel(i.confirmed?.basis)}`} to={`/instruction/${i.id}`} />
+      ))}</List></Section>
+        : p.identity === 'known' && <Button className="mt-5 w-full" icon={Plus} onClick={() => go(!needsDoctor(reg.settings, toDateKey(new Date())) && p.brochure?.adultPlan ? '/plan' : `/add/${id}`)}>Добавить в схему</Button>}
+      <div className="mt-6 grid gap-2">{needsDoctor(reg.settings, toDateKey(new Date())) && p.brochure?.warnings?.map((w) => <Notice key={w} icon={ShieldAlert}>{w}</Notice>)}</div>
 
-      {p.seller && <Section title="Что пишет продавец"><Card>
+      {p.brochure && <Fold title="Что советует брошюра"><div>
+        {p.brochure.match === 'variant' && <div className="mb-3"><Notice>В брошюре похожее средство. Название на вашей упаковке другое, состав может отличаться.</Notice></div>}
+        <p>{p.brochure.how}</p>
+        <div className="mt-2"><Facts rows={p.brochure.rows.map((r) => [r.label, r.value])} /></div>
+        {p.brochure.note && <p className="mt-4 text-sm text-soft">{p.brochure.note}</p>}
+        <p className="mt-4 text-sm text-clay">Это рекомендации продавца, а не назначение врача.</p>
+        <p className="mt-2 text-sm text-soft">Источник: {p.brochure.title}</p>
+      </div></Fold>}
+
+      {p.seller && <Fold title="Что пишет продавец"><div>
         {p.seller.match === 'variant' && <div className="mb-3"><Notice>На сайте похожее средство: {p.seller.title}. Название на вашей упаковке другое, состав может отличаться.</Notice></div>}
         <p>{p.seller.purpose}</p>
         {p.seller.ingredients && <><h3 className="mt-4 text-sm text-soft">Состав по данным сайта</h3><p className="mt-0.5 whitespace-pre-line">{p.seller.ingredients}</p></>}
         {p.seller.remark && <p className="mt-4 text-sm text-soft">{p.seller.remark}</p>}
         <p className="mt-4 text-sm text-clay">Это слова продавца, а не назначение. Приложение их не проверяло.</p>
         <p className="mt-2 text-sm text-soft"><a href={p.seller.url} target="_blank" rel="noopener noreferrer" className="inline-block py-1.5 text-green underline underline-offset-4">{p.seller.site}</a>, проверено {fmtDate(p.seller.checkedAt)}</p>
-      </Card></Section>}
+      </div></Fold>}
 
-      {p.brochure && <Section title="Как принимать по брошюре"><Card>
-        {p.brochure.match === 'variant' && <div className="mb-3"><Notice>В брошюре похожее средство. Название на вашей упаковке другое, состав может отличаться.</Notice></div>}
-        {needsDoctor(reg.settings, toDateKey(new Date())) && p.brochure.warnings?.map((w) => <div key={w} className="mb-3"><Notice>{w}</Notice></div>)}
-        <p>{p.brochure.how}</p>
-        <div className="mt-2"><Facts rows={p.brochure.rows.map((r) => [r.label, r.value])} /></div>
-        {p.brochure.note && <p className="mt-4 text-sm text-soft">{p.brochure.note}</p>}
-        <p className="mt-4 text-sm text-clay">Это рекомендации продавца, а не назначение врача.</p>
-        <p className="mt-2 text-sm text-soft">Источник: {p.brochure.title}</p>
-      </Card></Section>}
-
-      <Section title="В вашей схеме"><Card className="py-2"><Facts rows={[
-        ['Основание', active.length ? [...new Set(active.map((i) => basisLabel(i.confirmed?.basis)))].join('\n') : CLARIFY], ['Доза', join((i) => i.confirmed?.dose)], ['Частота', join((i) => i.confirmed && fmtFrequency(i.confirmed.slots.length, i.confirmed.weekdays))],
-        ['Способ применения', join((i) => i.confirmed?.route)],
-        ['Приготовление', active.length ? join((i) => i.confirmed?.preparation?.steps.join('. ')) === CLARIFY ? UNKNOWN : join((i) => i.confirmed?.preparation?.steps.join('. ')) : join(() => undefined)],
-      ]} /></Card>
-        <List className="mt-3">
-          {own.map((i) => <Row key={i.id} title={i.title} sub={<span className="mt-1 inline-block"><StatusBadge status={i.status} /></span>} to={`/instruction/${i.id}`} />)}
-          <Row icon={Plus} title="Добавить назначение" sub="Дозу и время внесёте сами" onClick={() => void createInstruction(p).then((n) => go(`/verify/${n}`)).catch(fail)} />
-        </List>
-      </Section>
+      <Fold title="О средстве"><div className="py-2"><Facts rows={[
+        ['Производитель', p.manufacturer ?? UNKNOWN], ['Состав', p.ingredients ?? UNKNOWN], ['Надписи на упаковке', p.packagingText ?? UNKNOWN],
+      ]} /></div></Fold>
 
       {sources.length > 0 && (
-        <Section title={sources.some((x) => x.origin) ? 'Исходные записи' : 'Из рукописной записи'}><Card className="grid gap-4">
+        <Fold title={sources.some((x) => x.origin) ? 'Исходные записи' : 'Из рукописной записи'}><div className="grid gap-4">
           {sources.map((x) => <blockquote key={x.id}><p className="text-sm text-soft">{sourceLabel(x)}</p><p className="mt-0.5">{x.transcription ? `«${x.transcription}»` : x.transcriptionNote}</p></blockquote>)}
           <p className="text-sm text-clay">Это запись, а не назначение врача.</p>
-        </Card></Section>
+        </div></Fold>
       )}
 
-      <Section title="Фотографии"><Card className="grid gap-4"><PhotoStrip owner="product" ownerId={id} /><PhotoAdder owner="product" ownerId={id} kinds /></Card></Section>
+      <Fold title="Фотографии"><div className="grid gap-4"><PhotoStrip owner="product" ownerId={id} /><PhotoAdder owner="product" ownerId={id} kinds /></div></Fold>
 
-      <Section title="Запас"><Card className="py-2"><Facts rows={[
+      <Fold title="Запас"><div className="py-2"><Facts rows={[
         ['Количество', s.quantity !== undefined ? `${s.quantity.toLocaleString('ru-RU')} ${s.unit ?? 'шт.'}` : UNKNOWN], ['Дата вскрытия', fmtDate(s.openedAt) || UNKNOWN],
         ['Срок годности', <>{fmtDate(s.expiresAt) || UNKNOWN}{stockIssues(p, toDateKey(new Date())).map((i) => <span key={i.level} className="block text-clay">{i.text}</span>)}</>],
-      ]} /></Card></Section>
+      ]} /></div></Fold>
 
-      <Section title="Личные наблюдения"><Card>{p.notes ? <p className="whitespace-pre-line">{p.notes}</p> : <p className="text-soft">Заметок пока нет.</p>}<Button small variant="secondary" icon={PencilLine} className="mt-4" onClick={() => go(`/product/${id}/edit`)}>Изменить</Button></Card></Section>
+      <Fold title="Личные наблюдения"><div>{p.notes ? <p className="whitespace-pre-line">{p.notes}</p> : <p className="text-soft">Заметок пока нет.</p>}<Button small variant="secondary" icon={PencilLine} className="mt-4" onClick={() => go(`/product/${id}/edit`)}>Изменить</Button></div></Fold>
 
-      <Section title="История применения">
-        {logs.length ? <List>{logs.slice(0, 20).map((l) => <Row key={l.id} title={`${fmtShort(l.date)}, ${l.at ? fmtTime(l.at) : l.snapshot.time}`} sub={`${TASK_STATE_LABEL[l.status as 'done' | 'skipped']}${l.note ? `. ${l.note}` : ''}`} to={`/day/${l.date}`} />)}</List>
-          : <Card><p className="text-soft">Отметок пока нет.</p></Card>}
-      </Section>
+      {logs.length > 0 && <Section title="История применения">
+        <List>{logs.slice(0, 20).map((l) => <Row key={l.id} title={`${fmtShort(l.date)}, ${l.at ? fmtTime(l.at) : l.snapshot.time}`} sub={`${TASK_STATE_LABEL[l.status as 'done' | 'skipped']}${l.note ? `. ${l.note}` : ''}`} to={`/day/${l.date}`} />)}</List>
+      </Section>}
     </Page>
   );
 }

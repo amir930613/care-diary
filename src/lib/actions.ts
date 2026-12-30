@@ -3,7 +3,7 @@ import { fmtDateTime, toDateKey, uid } from './format';
 import { STATUS_LABEL } from './labels';
 import { needsDoctor } from './person';
 import type { Task } from './schedule';
-import type { Confirmed, Instruction, InstructionStatus, ISO, LogStatus, Product, TaskLog, TimeKey } from './types';
+import type { Confirmed, InstructionStatus, ISO, LogStatus, Product, TaskLog, TimeKey } from './types';
 
 const LOG_LABEL: Record<LogStatus, string> = { done: 'Выполнено', skipped: 'Пропущено', pending: 'Без отметки' };
 
@@ -103,15 +103,4 @@ export async function setInstructionStatus(
     await d.instructions.put({ ...ins, draft: undefined, reminder: first ? { ...ins.reminder, enabled: true } : ins.reminder, status, confirmed: data, productIds: data?.productIds ?? ins.productIds, updatedAt: at });
     await d.versions.add({ id: uid(), instructionId: id, at, status, confirmed: data });
   });
-}
-
-export async function createInstruction(product: Product, d: CareDB = db): Promise<string> {
-  const at = new Date().toISOString();
-  const last = await d.instructions.orderBy('order').last();
-  const ins: Instruction = {
-    id: uid(), title: product.name, order: (last?.order ?? 0) + 1, sourceIds: [], productIds: [product.id], section: 'morning',
-    status: 'needs', reminder: { enabled: false, times: {} }, createdAt: at, updatedAt: at,
-  };
-  await d.instructions.add(ins);
-  return ins.id;
 }

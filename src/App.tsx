@@ -1,4 +1,4 @@
-import { BookHeart, CalendarDays, Leaf, Settings as Cog, SunMedium, TriangleAlert } from 'lucide-react';
+import { CalendarDays, Leaf, Menu, SunMedium, TriangleAlert } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CATALOG_VERSION, ensureCatalogue } from './lib/builtin';
@@ -8,6 +8,7 @@ import { checkStorage, prefs, type StorageState } from './lib/storage';
 import { applyTheme } from './lib/theme';
 import { BodyMap } from './screens/BodyMap';
 import { InstructionScreen, Sources } from './screens/Instruction';
+import { DoseScreen } from './screens/Dose';
 import { Inventory } from './screens/Inventory';
 import { Plan } from './screens/Plan';
 import { PrepList, PrepScreen } from './screens/Prep';
@@ -20,7 +21,7 @@ import { Verify } from './screens/Verify';
 import { FeedbackProvider } from './ui/feedback';
 import { ReminderHost, TimerHost, UpdateHost } from './ui/Hosts';
 import { useSettings } from './ui/hooks';
-import { Button, cx, Empty, Notice } from './ui/kit';
+import { Button, cx, Empty } from './ui/kit';
 
 // Screens with charts are loaded on demand; the service worker keeps them available offline.
 const calendar = () => import('./screens/Calendar'), journal = () => import('./screens/Journal');
@@ -32,12 +33,13 @@ const JournalEdit = lazy(() => journal().then((m) => ({ default: m.JournalEdit }
 const JournalCharts = lazy(() => journal().then((m) => ({ default: m.JournalCharts })));
 
 const TABS = [
-  { path: '/today', label: 'Сегодня', icon: SunMedium, owns: ['today', 'body', 'instruction', 'verify', 'plan', 'profiles', 'profile'] },
-  { path: '/products', label: 'Средства', icon: Leaf, owns: ['products', 'product', 'inventory', 'prep', 'sources'] },
-  { path: '/calendar', label: 'Календарь', icon: CalendarDays, owns: ['calendar', 'day', 'stats', 'report'] },
-  { path: '/journal', label: 'Дневник', icon: BookHeart, owns: ['journal'] },
-  { path: '/settings', label: 'Настройки', icon: Cog, owns: ['settings', 'reminders', 'import', 'backup', 'install', 'about'] },
+  { path: '/today', label: 'Сегодня', icon: SunMedium, owns: ['today', 'body', 'profiles'] },
+  { path: '/products', label: 'Средства', icon: Leaf, owns: ['products', 'product', 'instruction', 'inventory', 'prep', 'sources'] },
+  { path: '/calendar', label: 'История', icon: CalendarDays, owns: ['calendar', 'day', 'stats', 'report', 'journal'] },
+  { path: '/settings', label: 'Ещё', icon: Menu, owns: ['settings', 'reminders', 'import', 'backup', 'install', 'about'] },
 ];
+/** Forms take the whole screen, so the only way on is their own button. */
+const FOCUS = ['plan', 'add', 'edit', 'verify', 'profile'];
 
 type Params = Record<string, string>;
 const ROUTES: [string, (p: Params, path: string) => ReactNode][] = [
@@ -47,7 +49,7 @@ const ROUTES: [string, (p: Params, path: string) => ReactNode][] = [
   ['/prep', () => <PrepList />], ['/prep/:id', (p) => <PrepScreen id={p.id ?? ''} />], ['/body', () => <BodyMap />], ['/inventory', () => <Inventory />],
   ['/day/:date', (p) => (isDateKey(p.date) ? <DayScreen date={p.date} /> : <NotFound />)], ['/stats', () => <Stats />], ['/report', () => <ReportScreen />],
   ['/journal/new', (_, path) => <JournalEdit date={query(path).get('date')} />], ['/journal/charts', () => <JournalCharts />], ['/journal/:id', (p) => <JournalEdit id={p.id ?? ''} />],
-  ['/plan', () => <Plan />], ['/profiles', () => <Profiles />], ['/profile', () => <ProfileEdit />],
+  ['/plan', () => <Plan />], ['/add/:id', (p) => <DoseScreen productId={p.id ?? ''} />], ['/edit/:id', (p) => <DoseScreen entryId={p.id ?? ''} />], ['/profiles', () => <Profiles />], ['/profile', () => <ProfileEdit />],
   ['/reminders', () => <Reminders />], ['/import', () => <ImportScreen />], ['/backup', () => <Backup />], ['/install', () => <Install />], ['/about', () => <About />],
 ];
 const NotFound = () => <div className="pt-safe"><Empty icon={Leaf} title="Такого экрана нет" text="Ссылка устарела или набрана с ошибкой." action={<Button onClick={() => go('/today', true)}>На главную</Button>} /></div>;
@@ -98,12 +100,11 @@ function Shell() {
     <>
       <ReminderHost />
       <main className="mx-auto max-w-[640px] px-4 pb-[calc(116px+env(safe-area-inset-bottom))] sm:px-6">
-        {storage === 'best-effort' && path === '/today' && <StorageHint />}
         <Screen path={path} />
       </main>
       <div className="no-print fixed inset-x-0 bottom-0 z-30">
         <div className="mx-auto grid max-w-[640px] gap-2 px-3 pb-2"><UpdateHost /><TimerHost /></div>
-        <nav aria-label="Основные разделы" className="border-t border-line bg-bg/88 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+        {!FOCUS.includes(head) && <nav aria-label="Основные разделы" className="border-t border-line bg-bg/88 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
           <ul className="mx-auto flex max-w-[640px] px-1.5">
             {TABS.map(({ path: to, label, icon: Icon, owns }) => {
               const on = owns.includes(head);
@@ -114,17 +115,10 @@ function Shell() {
               );
             })}
           </ul>
-        </nav>
+        </nav>}
       </div>
     </>
   );
-}
-
-/** Shown until dismissed: this browser may clear the data when space runs out. */
-function StorageHint() {
-  const [hidden, setHidden] = useState(() => prefs.get('storageHint', false));
-  if (hidden) return null;
-  return <div className="pt-safe -mb-2"><Notice icon={TriangleAlert}>Браузер может очистить данные при нехватке места. Установите приложение и делайте резервные копии. <span className="mt-1 flex gap-4"><button type="button" className="min-h-9 font-semibold underline underline-offset-2" onClick={() => go('/install')}>Как установить</button><button type="button" className="min-h-9 font-semibold underline underline-offset-2" onClick={() => { prefs.set('storageHint', true); setHidden(true); }}>Понятно</button></span></Notice></div>;
 }
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {

@@ -37,6 +37,26 @@ export function fromDoctor(e: DoctorEntry, products: Product[], who: { clinician
   };
 }
 
+/** The user's own entry, for people who may decide without a doctor. It is always labelled as such. */
+export const fromOwner = (e: DoctorEntry, products: Product[], today: DateKey): Confirmed => ({ ...fromDoctor(e, products, { clinician: '', date: today }, today), ageSuitability: '', basis: 'own' });
+
+export interface DosePatch extends Omit<DoctorEntry, 'productIds'> { who?: { clinician: string; date: DateKey } }
+/** Changes the everyday part of an entry and keeps the rest: preparation, weekdays, intervals, own times. */
+export function editEntry(c: Confirmed, e: DosePatch): Confirmed {
+  const slots = PERIODS.filter((p) => e.periods.includes(p)).flatMap((period) => { const own = c.slots.filter((s) => s.period === period); return own.length ? own : [{ id: period, period }]; });
+  const sameTimes = slots.length === c.slots.length && slots.every((s) => c.slots.some((x) => x.id === s.id));
+  const sameDose = e.dose.trim() === c.dose;
+  const phases = c.phases?.map(({ dose, ...f }) => ({ ...f, ...(sameDose && dose ? { dose } : {}), slots: sameTimes ? f.slots : slots.map((s) => s.id) }));
+  const base: Confirmed = { ...c };
+  // A doctor's word replaces the seller's plan together with its days.
+  const replaced = Boolean(e.who && c.basis && c.basis !== 'clinician');
+  if (replaced) { delete base.phases; delete base.endDate; }
+  return {
+    ...base, dose: e.dose.trim(), route: e.route.trim(), slots, external: e.external, regions: e.external ? e.regions : [], ...(phases && !replaced ? { phases } : {}),
+    ...(e.who ? { clinician: e.who.clinician.trim(), confirmedAt: e.who.date, basis: 'clinician' as const, ageSuitability: c.ageSuitability || `Врач разрешил для возраста на ${fmtShort(e.who.date)}` } : {}),
+  };
+}
+
 export interface PlanItem { instructionId?: string; title: string; confirmed: Confirmed }
 /** All or nothing: a mistake in one entry leaves the schedule as it was. */
 export async function acceptPlan(items: PlanItem[], d: CareDB = db): Promise<void> {

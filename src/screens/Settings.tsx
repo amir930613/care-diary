@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarPlus, DatabaseBackup, Download, FileInput, FileText, FolderOpen, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { BellRing, CalendarPlus, DatabaseBackup, Download, FileInput, FolderOpen, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveFile } from '../lib/blobs';
 import { exportBackup, isEncrypted, parseJson, readBackup, restoreBackup, type BackupFile } from '../lib/backup';
@@ -24,7 +24,6 @@ export function SettingsScreen() {
   const { ask, fail } = useFeedback();
   const [theme, setTheme] = useState<Theme>(() => prefs.get('theme', 'system'));
   if (!s || last === undefined) return <div aria-busy="true" className="min-h-dvh" />;
-  const save = (p: Partial<Settings>) => void patchSettings(p).catch(fail);
   const wipe = async () => {
     if (!(await ask({ title: 'Удалить все данные?', text: 'Все профили, их схемы, фотографии, история и дневники исчезнут с устройства. Без резервной копии вернуть их нельзя.', confirm: 'Удалить всё', danger: true }))) return;
     try { await wipeEverything(); window.location.hash = '/today'; window.location.reload(); } catch (e) { fail(e); }
@@ -32,19 +31,17 @@ export function SettingsScreen() {
   const age = last ? daysBetween(toDateKey(new Date(last.at)), toDateKey(new Date())) : null;
   return (
     <>
-      <TabHeader title="Настройки" />
+      <TabHeader title="Ещё" />
       <ProfileRow s={s} />
+      <List className="mt-3">
+        <Row icon={BellRing} title="Время и напоминания" sub={`Утро ${s.periodTimes.morning}, обед ${s.periodTimes.afternoon}, вечер ${s.periodTimes.evening}`} to="/reminders" />
+        <Row icon={Smartphone} title="Установить на телефон" sub={isStandalone() ? 'Уже установлено' : 'Чтобы открывать как обычное приложение'} to="/install" />
+        <Row icon={DatabaseBackup} title="Сохранить копию" sub={age === null ? <span className="text-clay">Копии ещё нет</span> : age === 0 ? 'Последняя: сегодня' : <span className={age > 14 ? 'text-clay' : ''}>Последняя: {countOf(age, 'день', 'дня', 'дней')} назад</span>} to="/backup" />
+      </List>
       <Section title="Оформление"><Segmented label="Тема" value={theme} onChange={(t) => { setTheme(t); prefs.set('theme', t); applyTheme(t); }} options={[{ value: 'system', label: 'Как в системе' }, { value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Тёмная' }]} /></Section>
-      <Section title="Общее время"><Card><div className="grid gap-3 min-[420px]:grid-cols-3">{PERIODS.map((p) => <TextField key={p} label={PERIOD_LABEL[p]} type="time" value={s.periodTimes[p]} onChange={(v) => { if (isTimeKey(v)) save({ periodTimes: { ...s.periodTimes, [p]: v } }); }} />)}</div><p className="mt-3 text-sm text-soft">Действует для назначений без собственного времени.</p></Card></Section>
-      <Section title="Напоминания"><List><Row icon={BellRing} title="Напоминания и звук" sub={s.remindersEnabled ? 'Включены' : 'Выключены'} to="/reminders" /></List></Section>
-      <Section title="Данные"><List>
-        <Row icon={FileInput} title="Личные записи из файла" sub="Необязательно. Средства уже в приложении" to="/import" />
-        <Row icon={DatabaseBackup} title="Резервная копия" sub={age === null ? <span className="text-clay">Копии ещё нет</span> : age === 0 ? 'Последняя: сегодня' : <span className={age > 14 ? 'text-clay' : ''}>Последняя: {countOf(age, 'день', 'дня', 'дней')} назад</span>} to="/backup" />
-        <Row icon={FileText} title="Отчёт для врача" to="/report" />
-      </List></Section>
-      <Section title="Приложение"><List>
-        <Row icon={Smartphone} title="Установить на телефон" sub={isStandalone() ? 'Уже установлено' : 'iPhone и Android'} to="/install" />
+      <Section title="Прочее"><List>
         <Row icon={Info} title="О приложении" to="/about" />
+        <Row icon={FileInput} title="Личные записи из файла" sub="Необязательно. Средства уже в приложении" to="/import" />
         <Row icon={Trash2} danger title="Удалить все данные" onClick={() => void wipe()} />
       </List></Section>
     </>
@@ -62,25 +59,26 @@ export function Reminders() {
   const confirmed = reg.instructions.filter((i) => i.status === 'confirmed' && i.confirmed);
   const times = confirmed.flatMap((i) => (i.confirmed?.slots ?? []).map((x) => i.reminder.times[x.id] ?? x.time ?? s.periodTimes[x.period]));
   return (
-    <Page title="Напоминания" fallback="/settings">
-      <List>
+    <Page title="Время и напоминания" fallback="/settings">
+      <Card><div className="grid gap-3 min-[420px]:grid-cols-3">{PERIODS.map((p) => <TextField key={p} label={PERIOD_LABEL[p]} type="time" value={s.periodTimes[p]} onChange={(v) => { if (isTimeKey(v)) save({ periodTimes: { ...s.periodTimes, [p]: v } }); }} />)}</div></Card>
+      <Section title="Чтобы телефон напоминал сам"><Card>
+        <p className="text-soft">Закрытый дневник сам не звонит. Добавьте время приёма в календарь телефона, и он будет напоминать каждый день. Названий и доз в календаре не будет.</p>
+        <Button className="mt-4 w-full" icon={CalendarPlus} disabled={!times.length} onClick={() => void saveFile(new Blob([remindersIcs(times)], { type: 'text/calendar' }), 'Напоминания.ics').catch(fail)}>Добавить в календарь</Button>
+        <p className="mt-3 text-sm text-soft">{times.length ? 'Откройте скачанный файл и подтвердите. Если время изменится, удалите старые события и добавьте снова.' : 'Доступно, когда схема составлена.'}</p>
+      </Card></Section>
+      <Section title="Пока дневник открыт"><List>
         <Switch label="Показывать напоминания" sub="Только для назначений из схемы" checked={s.remindersEnabled} onChange={(remindersEnabled) => save({ remindersEnabled })} />
         <Switch label="Звук" checked={s.soundEnabled} onChange={(soundEnabled) => { save({ soundEnabled }); if (soundEnabled) { unlockAudio(); setTimeout(chime, 120); } }} />
         <Switch label="Название средства в уведомлении" sub="Его увидит каждый, кто посмотрит на экран" checked={s.showNamesInNotifications} onChange={(showNamesInNotifications) => save({ showNamesInNotifications })} />
         <Switch label="Запасы и сроки годности" sub="Предупреждать на экране «Сегодня»" checked={s.stockReminders} onChange={(stockReminders) => save({ stockReminders })} />
-      </List>
+      </List></Section>
       <Section title="Отложить на"><Segmented label="Отложить на" value={String(s.snoozeMinutes)} onChange={(v) => save({ snoozeMinutes: Number(v) })} options={['5', '10', '15', '30'].map((v) => ({ value: v, label: `${v} мин` }))} /></Section>
       <Section title="Уведомления телефона"><Card>
         <p>{!supported ? 'Этот браузер не поддерживает уведомления. На iPhone они работают после установки на экран «Домой».' : perm === 'granted' ? 'Разрешены.' : perm === 'denied' ? 'Запрещены. Разрешите их в настройках браузера или телефона.' : 'Нужно ваше разрешение.'}</p>
         {supported && perm === 'default' && <Button className="mt-4 w-full" icon={BellRing} onClick={() => void Notification.requestPermission().then(setPerm)}>Разрешить уведомления</Button>}
         {supported && perm === 'granted' && <Button small variant="secondary" className="mt-4" onClick={() => void notify('Проверьте сегодняшние записи', 'test').then((ok) => toast(ok ? 'Уведомление отправлено' : 'Не удалось показать уведомление'))}>Проверить уведомление</Button>}
       </Card></Section>
-      <Section title="Когда приложение закрыто"><Card>
-        <p className="text-soft">Телефон останавливает закрытые веб-приложения, поэтому напоминания и таймеры дневника надёжно работают, только пока он открыт. Чтобы не пропустить время, добавьте повторяющиеся события в календарь телефона. В них нет названий и доз.</p>
-        <Button className="mt-4 w-full" variant="secondary" icon={CalendarPlus} disabled={!times.length} onClick={() => void saveFile(new Blob([remindersIcs(times)], { type: 'text/calendar' }), 'Напоминания.ics').catch(fail)}>Файл для календаря</Button>
-        <p className="mt-3 text-sm text-soft">{times.length ? 'Если время изменится, удалите старые события и добавьте файл снова.' : 'Доступно, когда в схеме есть назначения.'}</p>
-      </Card></Section>
-      {confirmed.length > 0 && <Section title="По назначениям"><List>{confirmed.map((i) => <Switch key={i.id} label={i.title} checked={i.reminder.enabled} onChange={(enabled) => void db.instructions.update(i.id, { reminder: { ...i.reminder, enabled } })} />)}</List></Section>}
+      {confirmed.length > 0 && <Section title="По средствам"><List>{confirmed.map((i) => <Switch key={i.id} label={i.title} checked={i.reminder.enabled} onChange={(enabled) => void db.instructions.update(i.id, { reminder: { ...i.reminder, enabled } })} />)}</List></Section>}
     </Page>
   );
 }

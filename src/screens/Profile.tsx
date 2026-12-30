@@ -10,7 +10,7 @@ import { requestPersistence } from '../lib/storage';
 import type { HealthFlag, Settings } from '../lib/types';
 import { useFeedback } from '../ui/feedback';
 import { useSettings } from '../ui/hooks';
-import { Button, Card, Chip, cx, Field, IconButton, List, Notice, Page, Row, Section, Segmented, TextArea, TextField } from '../ui/kit';
+import { Button, Card, Chip, cx, Field, IconButton, List, Notice, Page, Row, Segmented, TextArea, TextField } from '../ui/kit';
 import { Mark } from '../ui/Mark';
 
 type Kind = 'adult' | 'child';
@@ -81,27 +81,70 @@ export function ProfileForm({ s, submit, onDone }: { s: Settings; submit: string
   );
 }
 
-/** First screen of every new profile, and once for people who used the diary before profiles existed. */
+const validBirth = (v: string, today: string) => isDateKey(v) && v <= today && v >= '1900-01-01';
+
+/** First screens of every new profile, and once for people who used the diary before profiles existed. */
 export function ProfileSetup({ s }: { s: Settings }) {
   const { fail } = useFeedback();
+  const today = toDateKey(new Date());
   const [others, setOthers] = useState<ProfileInfo[]>([]);
+  const [step, setStep] = useState<'who' | 'health'>('who');
+  const [name, setName] = useState(s.personName ?? '');
+  const [birth, setBirth] = useState(s.personBirthDate ?? '');
+  const [sex, setSex] = useState(s.person?.sex);
+  const [health, setHealth] = useState<HealthFlag[] | undefined>(s.person?.health);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => { void listProfiles().then((l) => setOthers(l.filter((p) => !p.active))).catch(() => undefined); }, []);
-  const done = async () => {
-    void requestPersistence();
-    await ensureCatalogue();
-    go('/plan', true);
+  const okBirth = validBirth(birth, today);
+  const child = okBirth && isChild(birth, today);
+  const flags = FLAGS.filter((f) => sex === 'female' || (f !== 'pregnancy' && f !== 'lactation'));
+  const finish = async () => {
+    setBusy(true);
+    try {
+      await saveProfile({ personName: name.trim(), personBirthDate: birth, person: { ...s.person, sex, health: child ? undefined : health?.filter((f) => flags.includes(f)) } });
+      void requestPersistence();
+      await ensureCatalogue();
+      go(s.onboarded ? '/today' : '/plan', true);
+    } catch (e) { fail(e); setBusy(false); }
+  };
+  const next = () => {
+    if (step === 'who') {
+      if (!name.trim() || !okBirth) return setTried(true);
+      setTried(false);
+      if (child) void finish(); else { setStep('health'); window.scrollTo(0, 0); }
+    } else if (!sex || !health) setTried(true);
+    else void finish();
   };
   const cancel = async () => { try { const back = others[0]; const me = (await listProfiles()).find((p) => p.active); if (me) await deleteProfile(me.id); if (back) openProfile(back.id); } catch (e) { fail(e); } };
   return (
     <main className="mx-auto min-h-dvh max-w-[520px] px-4 pt-[max(36px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
-      <div className="px-1">
-        {!others.length && <Mark className="mb-5 size-14 rounded-[22%] shadow-card" />}
-        <h1 className="text-2xl leading-tight font-semibold tracking-[-0.022em]">{s.onboarded ? 'Заполните профиль' : others.length ? 'Новый профиль' : 'Дневник ухода'}</h1>
-        <p className="mt-2 mb-6 text-soft">{s.onboarded ? 'Все ваши записи, фото и история на месте. Они войдут в этот профиль.' : 'Расскажите о том, для кого дневник. От этого зависят схема и карта тела.'}</p>
-      </div>
-      <ProfileForm s={s} submit="Продолжить" onDone={done} />
-      {!s.onboarded && others.length > 0 && <Button variant="quiet" className="mt-2 w-full" onClick={() => void cancel()}>Отмена</Button>}
-      <p className="mt-6 flex gap-2.5 px-1 text-sm text-soft"><HardDrive size={19} className="shrink-0" aria-hidden />Профиль хранится только на этом устройстве. Пароль и почта не нужны.</p>
+      <form noValidate onSubmit={(e) => { e.preventDefault(); next(); }}>
+        {step === 'who' ? <>
+          <div className="px-1">
+            {!others.length && <Mark className="mb-5 size-14 rounded-[22%] shadow-card" />}
+            <h1 className="text-2xl leading-tight font-semibold tracking-[-0.022em]">{s.onboarded ? 'Для кого дневник?' : others.length ? 'Для кого новый профиль?' : 'Дневник ухода'}</h1>
+            <p className="mt-2 mb-6 text-soft">{s.onboarded ? 'Все ваши записи, фото и история на месте.' : others.length ? 'У него будут своя схема и своя история.' : 'Показывает, что и когда дать, и помнит, что уже сделано. Для кого он будет?'}</p>
+          </div>
+          <Card className="grid gap-5">
+            <TextField label="Имя" value={name} onChange={setName} error={tried && !name.trim() ? 'Укажите имя.' : undefined} />
+            <TextField label="Дата рождения" type="date" max={today} value={birth} onChange={setBirth} error={tried && !okBirth ? 'Укажите дату рождения.' : undefined} hint={okBirth ? `${child ? 'Ребёнок' : 'Взрослый'}, ${fmtAge(birth, today)}` : 'По возрасту дневник поймёт, взрослый это или ребёнок'} />
+          </Card>
+        </> : <>
+          <div className="px-1"><h1 className="text-2xl leading-tight font-semibold tracking-[-0.022em]">Что важно знать?</h1><p className="mt-2 mb-6 text-soft">От этого зависит, какие средства можно предлагать.</p></div>
+          <Card className="grid gap-6">
+            <Field label="Пол" error={tried && !sex ? 'Укажите пол.' : undefined}>{(a) => <div {...a} role="group" aria-label="Пол" className="flex gap-2">{([['female', 'Женский'], ['male', 'Мужской']] as const).map(([v, l]) => <Chip key={v} on={sex === v} onClick={() => setSex(v)}>{l}</Chip>)}</div>}</Field>
+            <Field label="Отметьте всё, что есть" error={tried && !health ? 'Отметьте, что подходит, или «Ничего из этого».' : undefined}>{(a) => <div {...a} role="group" aria-label="Отметьте всё, что есть" className="flex flex-wrap gap-2">
+              {flags.map((f) => <Chip key={f} on={Boolean(health?.includes(f))} onClick={() => setHealth((h = []) => (h.includes(f) ? h.filter((x) => x !== f) : [...h, f]))}>{HEALTH_LABEL[f]}</Chip>)}
+              <Chip on={health?.length === 0} onClick={() => setHealth([])}>Ничего из этого</Chip>
+            </div>}</Field>
+          </Card>
+        </>}
+        <Button type="submit" className="mt-5 w-full" disabled={busy}>Дальше</Button>
+      </form>
+      {step === 'health' ? <Button variant="quiet" className="mt-2 w-full" onClick={() => setStep('who')}>Назад</Button>
+        : !s.onboarded && others.length > 0 && <Button variant="quiet" className="mt-2 w-full" onClick={() => void cancel()}>Отмена</Button>}
+      {step === 'who' && <p className="mt-6 flex gap-2.5 px-1 text-sm text-soft"><HardDrive size={19} className="shrink-0" aria-hidden />Всё хранится только в этом телефоне. Пароль и почта не нужны.</p>}
     </main>
   );
 }
@@ -160,5 +203,5 @@ export function ProfileEdit() {
 /** Row for the settings screen. */
 export function ProfileRow({ s }: { s: Settings }) {
   const today = toDateKey(new Date());
-  return <Section title="Профиль" className="mt-0!"><List><Row title={s.personName ?? 'Без имени'} sub={s.personBirthDate ? `${fmtAge(s.personBirthDate, today)}, ${fmtDate(s.personBirthDate)}` : undefined} to="/profiles" /></List></Section>;
+  return <List><Row icon={UserRound} title={s.personName ?? 'Без имени'} sub={s.personBirthDate ? `${fmtAge(s.personBirthDate, today)}, ${fmtDate(s.personBirthDate)}` : undefined} to="/profiles" /></List>;
 }

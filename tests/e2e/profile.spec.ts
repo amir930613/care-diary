@@ -11,17 +11,18 @@ const wide = (page: Page) => page.evaluate(() => document.documentElement.scroll
 test('an adult gets products, pictures and a plan without any file', async ({ page }) => {
   await page.goto('./');
   await fillProfile(page, { birth: '1990-05-10' });
-  await expect(page.getByRole('button', { name: /^Принять схему: \d+/ })).toBeVisible();
-  await expect(page.getByText('Это рекомендации продавца из брошюры')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Начать: \d+/ })).toBeVisible();
+  await expect(page.getByText('а не назначение врача')).toBeVisible();
   await expect(row(page, 'SHIELD').getByRole('checkbox')).toBeChecked();
   await expect(row(page, 'APICOLONIZER').getByRole('checkbox')).not.toBeChecked();
   expect(await page.locator('input[type=file]').count()).toBe(0);
-  await tab(page, 'Средства');
+  await open(page, '/products');
   await expect(page.getByRole('button', { name: /STIMULLIFE/ })).toBeVisible();
   await expect(page.getByText('Неопознанное средство')).toHaveCount(0);
   await expect(page.getByText('Рукописная схема')).toHaveCount(0);
-  await expect.poll(() => page.locator('main ul img').evaluateAll((l) => l.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length)).toBe(12);
+  await expect.poll(() => page.getByTestId('catalogue').locator('img').evaluateAll((l) => l.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length)).toBe(12);
   await open(page, '/product/shield');
+  await page.getByText('Что пишет продавец', { exact: true }).click();
   await expect(page.getByText('По словам продавца').first()).toBeVisible();
 });
 
@@ -51,26 +52,26 @@ test('the built-in catalogue keeps the records, pictures and texts of the user',
 
 test('an adult gets an editable plan from the brochure', async ({ page }) => {
   await page.goto('./');
-  await page.getByRole('button', { name: 'Продолжить' }).click();
+  await page.getByRole('button', { name: 'Дальше' }).click();
   await expect(page.getByText('Укажите имя.')).toBeVisible();
   await fillProfile(page, { birth: '1990-05-10' });
   await expect(page.getByRole('heading', { level: 1, name: 'Схема' })).toBeVisible();
   await load(page, file());
-  await page.getByRole('button', { name: 'Открыть схему' }).click();
+  await page.getByRole('button', { name: 'Составить схему' }).click();
   await expect(page.getByText('а не назначение врача')).toBeVisible();
   const shield = row(page, 'SHIELD');
   await expect(shield.getByRole('checkbox')).toBeChecked();
   for (const c of await page.getByRole('checkbox').all()) if (!/^SHIELD/.test(await c.evaluate((e) => (e.closest('label')?.innerText ?? '').trim()))) await c.uncheck();
   expect(await wide(page)).toBeLessThanOrEqual(0);
-  await page.getByLabel('Начать с').fill(await page.evaluate(() => new Date().toLocaleDateString('sv')));
-  await shield.getByText('Изменить и посмотреть способ').click();
+  await page.getByLabel('Первый день').fill(await page.evaluate(() => new Date().toLocaleDateString('sv')));
+  await shield.getByText('Подробнее и изменить').click();
   await shield.getByRole('textbox', { name: 'Доза' }).fill('моя доза');
   await shield.getByRole('button', { name: 'Вечер', exact: true }).click();
-  await page.getByRole('button', { name: 'Принять схему: 1' }).click();
+  await page.getByRole('button', { name: 'Начать: 1 средство' }).click();
   await expect(page.getByTestId('task')).toHaveCount(1);
   await expect(page.getByTestId('task')).toContainText('моя доза');
   await open(page, '/product/shield');
-  await expect(page.getByText('Рекомендация продавца, принята вами')).toBeVisible();
+  await expect(page.getByText(/Рекомендация продавца, принята вами/)).toBeVisible();
   await open(page, '/body');
   await expect(page.locator('[data-body=adult]')).toBeVisible();
 });
@@ -92,28 +93,96 @@ test('health conditions stop the automatic choice, pregnancy removes the plan', 
   await expect(page.getByText('готовая схема не предлагается')).toBeVisible();
 });
 
-test('a child has one screen for the doctor\'s list and no suggested dose', async ({ page }) => {
+test('a child\'s schedule is made step by step and holds only the doctor\'s doses', async ({ page }) => {
   await page.goto('./');
   await fillProfile(page);
-  await expect(page.getByText('Готовой схемы для ребёнка здесь нет')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Что разрешил врач?' })).toBeVisible();
   expect(await page.getByRole('checkbox', { checked: true }).count()).toBe(0);
-  await load(page, file());
-  await page.getByRole('button', { name: 'Открыть схему' }).click();
-  await expect(page.getByText('Готовой схемы для ребёнка здесь нет')).toBeVisible();
-  const card = page.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: /^A/ }) });
-  await card.getByRole('checkbox').check();
-  await expect(card.getByLabel('Доза от врача')).toHaveValue('');
-  await page.getByRole('button', { name: 'Принять схему: 1' }).click();
+  await row(page, 'OPTIK').getByRole('checkbox').check();
+  await row(page, 'NIGARI$').getByRole('checkbox').check();
+  const next = page.getByRole('button', { name: 'Дальше' }), dose = page.getByLabel('Доза от врача');
+  await next.click();
+  await expect(page.getByText('Средство 1 из 2')).toBeVisible();
+  await expect(dose).toHaveValue('');
+  await next.click();
   await expect(page.getByText('Укажите дозу.')).toBeVisible();
-  await card.getByLabel('Доза от врача').fill('доза врача');
-  await card.getByRole('button', { name: 'Внутрь' }).click();
-  await card.getByRole('button', { name: 'Утро' }).click();
+  await dose.fill('доза врача');
+  await page.getByRole('button', { name: 'В нос' }).click();
+  await page.getByRole('button', { name: 'Утро' }).click();
+  // The answers survive a reload in the middle.
+  await page.reload();
+  await expect(dose).toHaveValue('доза врача');
+  await next.click();
+  await expect(page.getByText(/^Это концентрат магния/)).toBeVisible();
+  await dose.fill('вторая доза');
+  await page.getByRole('button', { name: 'На кожу' }).click();
+  await next.click();
+  await expect(page.getByText('Выберите область.')).toBeVisible();
+  await page.getByRole('button', { name: 'Шея', exact: true }).click();
+  await page.getByRole('button', { name: 'Вечер' }).click();
+  await next.click();
+  await page.getByRole('button', { name: 'Готово' }).click();
+  await expect(page.getByText('Укажите имя врача или документ.')).toBeVisible();
   await page.getByLabel('Имя врача или документ').fill('Тестовый врач');
   await page.getByRole('checkbox', { name: /Врач знает возраст/ }).check();
-  await page.getByRole('button', { name: 'Принять схему: 1' }).click();
-  await expect(page.getByTestId('task')).toContainText('доза врача');
+  await page.getByRole('button', { name: 'Готово' }).click();
+  await expect(page.getByTestId('task')).toHaveCount(2);
+  await expect(page.getByTestId('task').first()).toContainText('доза врача');
   await open(page, '/body');
   await expect(page.locator('[data-body=child]')).toBeVisible();
+});
+
+test('a dose is changed, paused and removed in a few taps', async ({ page }) => {
+  await onboard(page);
+  await confirmInstruction(page, 'i1', { slots: [{ period: 'Утро', time: '08:00' }] });
+  await tab(page, 'Средства');
+  await page.getByRole('button', { name: /тестовая доза/ }).click();
+  await page.getByRole('button', { name: 'Изменить дозу или время' }).click();
+  await page.getByLabel('Доза от врача').fill('новая доза');
+  await page.getByRole('button', { name: 'Вечер' }).click();
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(page.getByText('Заполните отмеченные поля.')).toBeVisible();
+  await page.getByRole('checkbox', { name: /Врач знает возраст/ }).check();
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(page.getByText('новая доза').first()).toBeVisible();
+  await tab(page, 'Сегодня');
+  await expect(page.getByTestId('task')).toHaveCount(2);
+  await expect(page.getByTestId('task').first()).toContainText('08:00');
+  await open(page, '/instruction/i1');
+  await page.getByRole('button', { name: 'Убрать из схемы' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Убрать' }).click();
+  await tab(page, 'Сегодня');
+  await expect(page.getByTestId('task')).toHaveCount(0);
+});
+
+test('everything of one time of day and the wellbeing take one tap each', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-06-10T10:00:00+02:00') });
+  await onboard(page);
+  await confirmInstruction(page, 'i1');
+  await confirmInstruction(page, 'i4');
+  await page.getByRole('button', { name: 'Отметить всё: 2' }).click();
+  await expect(page.getByRole('img', { name: 'Выполнено 2 из 2' })).toBeVisible();
+  await page.getByRole('status').getByRole('button', { name: 'Отменить' }).click();
+  await expect(page.getByRole('img', { name: 'Выполнено 0 из 2' })).toBeVisible();
+  await page.getByRole('button', { name: 'Хорошо' }).click();
+  await expect(page.getByRole('button', { name: 'Хорошо' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Отлично' }).click();
+  await expect(page.getByRole('button', { name: 'Отлично' })).toHaveAttribute('aria-pressed', 'true');
+  await open(page, '/journal');
+  await expect(page.getByRole('button', { name: /^Отлично/ })).toHaveCount(1);
+});
+
+test('an adult adds a product without a recommendation as an own entry', async ({ page }) => {
+  await onboard(page, false, { birth: '1990-05-10' });
+  await open(page, '/product/bimmunal');
+  await page.getByRole('button', { name: 'Добавить в схему' }).click();
+  await page.getByRole('textbox', { name: 'Доза' }).fill('моя');
+  await page.getByRole('button', { name: 'Внутрь' }).click();
+  await page.getByRole('button', { name: 'Утро' }).click();
+  await page.getByRole('button', { name: 'Добавить в схему' }).click();
+  await expect(page.getByTestId('task')).toContainText('моя');
+  await open(page, '/product/bimmunal');
+  await expect(page.getByText(/без назначения врача/)).toBeVisible();
 });
 
 test('profiles keep their own schedule and can be switched and deleted', async ({ page }) => {
@@ -131,8 +200,8 @@ test('profiles keep their own schedule and can be switched and deleted', async (
   await page.getByRole('button', { name: 'Добавить профиль' }).click();
   await fillProfile(page, { name: 'Второй', birth: '1990-05-10' });
   // Product cards come from the first profile, its schedule does not.
-  await expect(page.getByRole('button', { name: /^Принять схему/ })).toBeVisible();
-  await tab(page, 'Сегодня');
+  await expect(page.getByRole('button', { name: /^Начать/ })).toBeVisible();
+  await open(page, '/today');
   await expect(page.getByTestId('task')).toHaveCount(0);
   await page.getByRole('button', { name: 'Профиль: Второй' }).click();
   await page.getByRole('button', { name: /^Первый/ }).click();
@@ -156,9 +225,8 @@ test('records from before profiles stay in place', async ({ page }) => {
     };
   }));
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Заполните профиль' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Для кого дневник?' })).toBeVisible();
   await expect(page.getByLabel('Имя')).toHaveValue('Тест');
   await fillProfile(page);
-  await tab(page, 'Сегодня');
   await expect(page.getByTestId('task')).toHaveCount(1);
 });
