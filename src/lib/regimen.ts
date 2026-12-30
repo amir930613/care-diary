@@ -8,15 +8,18 @@ export interface RegimenFile {
   format: 'care-diary-regimen';
   version: 1;
   title: string;
-  products: (Pick<Product, 'id'> & Partial<Pick<Product, 'name' | 'ruName' | 'packagingText' | 'ingredients' | 'notes' | 'manufacturer'>>)[];
+  products: (Pick<Product, 'id'> & Partial<Pick<Product, 'name' | 'ruName' | 'packagingText' | 'ingredients' | 'notes' | 'manufacturer' | 'seller'>>)[];
   sources: SourceRecord[];
   drafts: { id: string; title: string; section: Section; sourceIds: string[]; productIds: string[] }[];
-  photos: { id: string; productId: string; kind: PhotoKind; data: string }[];
+  /** primary = main picture, unless the user chose their own. replaces = id of an older picture from this file. */
+  photos: { id: string; productId: string; kind: PhotoKind; data: string; caption?: string; primary?: boolean; replaces?: string }[];
 }
-export interface ImportResult { sources: number; drafts: number; photos: number; kept: number }
+export interface ImportResult { sources: number; drafts: number; photos: number; kept: number; sellers: number }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const isSeller = (v: unknown): boolean => isObj(v) && ['site', 'url', 'title', 'purpose', 'checkedAt'].every((k) => typeof v[k] === 'string') &&
+  /^https:\/\//.test(String(v.url)) && (v.match === 'same' || v.match === 'variant') && ['ingredients', 'remark'].every((k) => v[k] === undefined || typeof v[k] === 'string');
 const SECTIONS = ['morning', 'afternoon', 'evening', 'external', 'unresolved'];
 
 export function validateRegimen(v: unknown): RegimenFile {
@@ -33,7 +36,7 @@ export function validateRegimen(v: unknown): RegimenFile {
   for (const d of drafts as unknown[]) {
     if (!isObj(d) || typeof d.id !== 'string' || typeof d.title !== 'string' || !SECTIONS.includes(String(d.section)) || !strings(d.sourceIds) || !strings(d.productIds)) return fail('повреждён черновик назначения');
   }
-  if (!(products as unknown[]).every((p) => isObj(p) && typeof p.id === 'string')) return fail('повреждён список средств');
+  if (!(products as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && (p.seller === undefined || isSeller(p.seller)))) return fail('повреждён список средств');
   if (!(photos as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && typeof p.productId === 'string' && typeof p.data === 'string')) return fail('повреждены фотографии');
   return v as unknown as RegimenFile;
 }
@@ -45,7 +48,8 @@ export function validateRegimen(v: unknown): RegimenFile {
 export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<ImportResult> {
   const blobs = file.photos.map((p) => ({ ...p, blob: dataUrlToBlob(p.data) }));
   const now = new Date().toISOString();
-  const res: ImportResult = { sources: file.sources.length, drafts: 0, photos: 0, kept: 0 };
+  const res: ImportResult = { sources: file.sources.length, drafts: 0, photos: 0, kept: 0, sellers: 0 };
+  const fromFile = new Set(file.photos.flatMap((p) => (p.replaces ? [p.id, p.replaces] : [p.id])));
 
   await d.transaction('rw', [d.products, d.photos, d.sources, d.instructions], async () => {
     for (const { id, ...patch } of file.products) {
@@ -54,6 +58,7 @@ export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<
       const next: Product = { ...p, updatedAt: now };
       if (p.identity === 'unresolved' && patch.name) next.name = patch.name;
       for (const k of ['packagingText', 'ingredients', 'notes', 'manufacturer'] as const) if (patch[k] && !p[k]) next[k] = patch[k];
+      if (patch.seller) { next.seller = patch.seller; res.sellers++; }
       await d.products.put(next);
     }
     await d.sources.bulkPut(file.sources);
@@ -69,7 +74,12 @@ export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<
     for (const p of blobs) {
       if (await d.photos.get(p.id)) continue;
       const others = await d.photos.where('[owner+ownerId]').equals(['product', p.productId]).toArray();
-      const row: Photo = { id: p.id || uid(), owner: 'product', ownerId: p.productId, kind: p.kind, blob: p.blob, createdAt: now, primary: !others.some((o) => o.primary) };
+      const main = others.find((o) => o.primary);
+      // A main picture that the user added or chose stays the main one.
+      const primary = !main || main.id === p.replaces || (p.primary === true && fromFile.has(main.id));
+      if (primary && main) await d.photos.update(main.id, { primary: false });
+      if (p.replaces && others.some((o) => o.id === p.replaces)) await d.photos.delete(p.replaces);
+      const row: Photo = { id: p.id || uid(), owner: 'product', ownerId: p.productId, kind: p.kind, blob: p.blob, createdAt: now, primary, caption: p.caption };
       await d.photos.add(row);
       res.photos++;
     }

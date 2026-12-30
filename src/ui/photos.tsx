@@ -79,6 +79,7 @@ export function PhotoStrip({ owner, ownerId, size = 'size-20' }: { owner: Photo[
       <Sheet open={Boolean(open)} onClose={() => setOpen(null)} title={open ? PHOTO_KIND_LABEL[open.kind] : ''}>
         {open && <>
           <img src={photoUrl(open)} alt="Фотография" className="max-h-[62dvh] w-full rounded-2xl bg-sunken object-contain" />
+          {open.caption && <p className="mt-3 text-sm text-soft">{open.caption}</p>}
           <div className="mt-4 grid gap-2">
             {owner === 'product' && !open.primary && <Button variant="secondary" icon={Star} onClick={() => void makeMain(open)}>Сделать главной</Button>}
             <Button variant="danger" icon={Trash2} onClick={() => void remove(open)}>Удалить фотографию</Button>

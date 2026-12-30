@@ -16,8 +16,7 @@ test('all tabs and secondary screens open without overflow', async ({ page }) =>
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), p).toBeLessThanOrEqual(0);
   }
   await tab(page, 'Средства');
-  const names = await page.locator('main ul button').count();
-  expect(names).toBe(12);
+  await expect(page.locator('main ul button')).toHaveCount(12);
   for (let i = 0; i < 12; i++) { await tab(page, 'Средства'); await page.locator('main ul button').nth(i).click(); await expect(page.getByRole('heading', { name: 'О средстве' })).toBeVisible(); }
 });
 

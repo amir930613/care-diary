@@ -18,6 +18,20 @@ export interface Stock {
   inShoppingList?: boolean;
 }
 
+/** What a shop or a maker writes about a product. These are advertising claims, never an instruction. */
+export interface SellerInfo {
+  site: string;
+  url: string;
+  /** Name exactly as on the site. */
+  title: string;
+  /** variant = the site shows a similar product whose name differs from the package. */
+  match: 'same' | 'variant';
+  purpose: string;
+  ingredients?: string;
+  remark?: string;
+  checkedAt: DateKey;
+}
+
 export interface Product {
   id: string;
   code: string;
@@ -31,6 +45,7 @@ export interface Product {
   packagingText?: string;
   notes?: string;
   catalogNote?: string;
+  seller?: SellerInfo;
   stock: Stock;
   updatedAt: ISO;
 }
@@ -44,6 +59,7 @@ export interface Photo {
   blob: Blob;
   createdAt: ISO;
   primary?: boolean;
+  caption?: string;
 }
 
 export interface SourceField { label: string; value: string }

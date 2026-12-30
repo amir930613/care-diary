@@ -3,7 +3,7 @@ import { setInstructionStatus, validateConfirmed, writeLog } from '../../src/lib
 import { importRegimen, validateRegimen } from '../../src/lib/regimen';
 import { buildDay } from '../../src/lib/schedule';
 import { DEFAULT_SETTINGS } from '../../src/lib/db';
-import { confirmed, freshDb, regimen } from './fixtures';
+import { confirmed, freshDb, PIXEL, regimen } from './fixtures';
 
 test('catalogue is seeded with twelve products and no regimen', async () => {
   const d = freshDb();
@@ -34,6 +34,29 @@ test('second import keeps confirmation, edits and photos', async () => {
   expect((await d.instructions.get('i1'))?.status).toBe('confirmed');
   expect((await d.products.get('shield'))?.packagingText).toBe('моя правка');
   expect((await d.sources.get('s1'))?.transcription).toBe('исходный текст');
+});
+
+test('an updated file replaces its own pictures and keeps the user\'s', async () => {
+  const seller = { site: 'example.test', url: 'https://example.test/a', title: 'TEST', match: 'variant' as const, purpose: 'слова продавца', checkedAt: '2026-01-01' };
+  const update = () => { const f = regimen(); f.products[0]!.seller = seller; f.photos = [{ id: 'shop', productId: 'shield', kind: 'package', data: PIXEL, primary: true, caption: 'с сайта' }, { id: 'own', productId: 'shield', kind: 'package', data: PIXEL, replaces: 'p1' }]; return f; };
+  const main = async (d: ReturnType<typeof freshDb>) => (await d.photos.toArray()).filter((p) => p.primary).map((p) => p.id);
+  const d = freshDb();
+  await importRegimen(regimen(), d);
+  await setInstructionStatus('i1', 'confirmed', confirmed(), d);
+  await importRegimen(validateRegimen(update()), d);
+  expect((await d.photos.toArray()).map((p) => p.id).sort()).toEqual(['own', 'shop']);
+  expect(await main(d)).toEqual(['shop']);
+  expect((await d.products.get('shield'))?.seller?.purpose).toBe('слова продавца');
+  expect((await d.instructions.get('i1'))?.status).toBe('confirmed');
+  expect((await importRegimen(update(), d)).photos).toBe(0);
+  const mine = freshDb();
+  await importRegimen(regimen(), mine);
+  await mine.photos.update('p1', { primary: false });
+  await mine.photos.add({ id: 'mine', owner: 'product', ownerId: 'shield', kind: 'package', blob: new Blob(['x']), createdAt: '2026-01-01', primary: true });
+  await importRegimen(update(), mine);
+  expect(await main(mine)).toEqual(['mine']);
+  const bad = update(); bad.products[0]!.seller = { ...seller, url: 'javascript:alert(1)' };
+  expect(() => validateRegimen(bad)).toThrow(/список средств/);
 });
 
 test('broken files are rejected and change nothing', async () => {

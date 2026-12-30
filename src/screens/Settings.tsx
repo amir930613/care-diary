@@ -99,7 +99,7 @@ export function ImportScreen() {
   const read = (text: string) => { setError(''); setFile(null); try { setFile(validateRegimen(parseJson(text))); } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось прочитать файл.'); } };
   const run = async () => {
     if (!file) return;
-    try { const r = await importRegimen(file); void requestPersistence(); toast(r.drafts ? `Загружено: ${countOf(r.drafts, 'запись', 'записи', 'записей')} и ${countOf(r.photos, 'фотография', 'фотографии', 'фотографий')}` : 'Схема уже была загружена. Ваши изменения сохранены.'); go('/today', true); } catch (e) { fail(e); }
+    try { const r = await importRegimen(file); void requestPersistence(); toast(r.drafts ? `Загружено: ${countOf(r.drafts, 'запись', 'записи', 'записей')} и ${countOf(r.photos, 'фотография', 'фотографии', 'фотографий')}` : r.photos || r.sellers ? 'Фото и описания обновлены. Ваши записи сохранены.' : 'Схема уже была загружена. Ваши изменения сохранены.'); go('/today', true); } catch (e) { fail(e); }
   };
   return (
     <Page title="Файл схемы" fallback="/settings">

@@ -74,6 +74,7 @@ export function ProductScreen({ id }: { id: string }) {
       {main ? <img src={photoUrl(main)} alt={`Упаковка ${p.name}`} className="aspect-[4/5] max-h-[56dvh] w-full rounded-card object-cover shadow-card" />
         : <div className="grid h-44 place-items-center rounded-card bg-mist px-8 text-center text-green">Фотографии упаковки пока нет. Добавьте её ниже.</div>}
       <div className="px-1 pt-5">
+        {main?.caption && <p className="mb-3 text-sm text-soft">{main.caption}</p>}
         <h2 className="text-2xl leading-tight font-semibold">{p.name}</h2>
         <div className="mt-2.5 flex flex-wrap gap-2">{own.length ? [...new Set(own.map((i) => i.status))].map((x) => <StatusBadge key={x} status={x} />) : <span className="text-soft">{p.catalogNote ?? 'Схема применения не указана'}</span>}</div>
       </div>
@@ -82,6 +83,15 @@ export function ProductScreen({ id }: { id: string }) {
       <Section title="О средстве"><Card className="py-2"><Facts rows={[
         ['Производитель', p.manufacturer ?? UNKNOWN], ['Состав', p.ingredients ?? UNKNOWN], ['Надписи на упаковке', p.packagingText ?? UNKNOWN],
       ]} /></Card></Section>
+
+      {p.seller && <Section title="Что пишет продавец"><Card>
+        {p.seller.match === 'variant' && <div className="mb-3"><Notice>На сайте похожее средство: {p.seller.title}. Название на вашей упаковке другое, состав может отличаться.</Notice></div>}
+        <p>{p.seller.purpose}</p>
+        {p.seller.ingredients && <><h3 className="mt-4 text-sm text-soft">Состав по данным сайта</h3><p className="mt-0.5 whitespace-pre-line">{p.seller.ingredients}</p></>}
+        {p.seller.remark && <p className="mt-4 text-sm text-soft">{p.seller.remark}</p>}
+        <p className="mt-4 text-sm text-clay">Это слова продавца, а не назначение. Приложение их не проверяло.</p>
+        <p className="mt-2 text-sm text-soft"><a href={p.seller.url} target="_blank" rel="noopener noreferrer" className="inline-block py-1.5 text-green underline underline-offset-4">{p.seller.site}</a>, проверено {fmtDate(p.seller.checkedAt)}</p>
+      </Card></Section>}
 
       <Section title="Подтверждено специалистом"><Card className="py-2"><Facts rows={[
         ['Доза', join((i) => i.confirmed?.dose)], ['Частота', join((i) => i.confirmed && fmtFrequency(i.confirmed.slots.length, i.confirmed.weekdays))],
