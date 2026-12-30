@@ -2,7 +2,7 @@ name: iPhone app
 on:
   push: { branches: [app-build] }
   workflow_dispatch:
-permissions: { contents: read }
+permissions: { contents: write }
 concurrency: { group: 'ios-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   build:
@@ -26,6 +26,13 @@ jobs:
           xcrun simctl install $ID build/iphonesimulator/Build/Products/Release-iphonesimulator/App.app
           xcrun simctl launch $ID ru.dnevnikuhoda.app; sleep 15; xcrun simctl io $ID screenshot shots/start.png
           mkdir Payload && cp -R build/iphoneos/Build/Products/Release-iphoneos/App.app Payload/ && zip -qr out/dnevnik-uhoda-unsigned.ipa Payload; ls -l out
+      # Leaves the result in a branch of one commit, each job in its own branch.
+      - if: always()
+        env: { TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p /tmp/res && cp -R out/* shots/* /tmp/res/ || true
+          cd /tmp/res && git init -q -b out-ios && git add -A && git -c user.name=build -c user.email=build@localhost commit -qm "Build ${{ github.sha }}"
+          git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" out-ios
       - uses: actions/upload-artifact@v4
         with: { name: ios, path: 'out', retention-days: 7 }
       - uses: actions/upload-artifact@v4
