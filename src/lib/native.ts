@@ -15,7 +15,8 @@ import { limit, upcoming, type Planned } from './upcoming';
 
 /** Everything the installed Android and iPhone app does and a web page cannot. Loaded only in the native build. */
 interface PhonePlugin {
-  saveFile(o: { name: string; type: string; data: string }): Promise<{ saved: boolean }>;
+  appendFile(o: { data: string; first: boolean }): Promise<void>;
+  saveFile(o: { name: string; type: string }): Promise<{ saved: boolean }>;
   openSettings(o: { screen: 'notifications' | 'app' }): Promise<void>;
 }
 const Phone = registerPlugin<PhonePlugin>('Phone');
@@ -114,10 +115,15 @@ export function paintBars(dark: boolean): void {
   if (android) void SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light, bar: SystemBarType.NavigationBar });
 }
 
+const PIECE = 384 * 1024;
 /** Returns false when the person closed the system window without saving. */
 export async function saveToPhone(blob: Blob, name: string): Promise<boolean> {
-  const data = toBase64(new Uint8Array(await blob.arrayBuffer()));
-  if (android) return (await Phone.saveFile({ name, type: blob.type.split(';')[0] || 'application/octet-stream', data })).saved;
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (android) {
+    for (let i = 0; i === 0 || i < bytes.length; i += PIECE) await Phone.appendFile({ data: toBase64(bytes.subarray(i, i + PIECE)), first: i === 0 });
+    return (await Phone.saveFile({ name, type: blob.type.split(';')[0] || 'application/octet-stream' })).saved;
+  }
+  const data = toBase64(bytes);
   const { uri } = await Filesystem.writeFile({ path: name, data, directory: Directory.Cache });
   try { await Share.share({ files: [uri] }); return true; } catch { return false; } finally { void Filesystem.deleteFile({ path: name, directory: Directory.Cache }).catch(() => undefined); }
 }

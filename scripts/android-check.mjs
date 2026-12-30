@@ -102,12 +102,17 @@ await p.getByRole('button', { name: 'Создать копию' }).click();
 await sleep(4); shot('8-save-window');
 check(/documentsui/.test(sh('dumpsys activity activities | grep -i resumed')), 'the save window opens');
 const alive = pid();
-quiet('logcat -c');
 sh('input keyevent BACK'); await sleep(3); shot('8b-cancelled');
-if (!/MainActivity/.test(sh('dumpsys activity activities | grep -i resumed'))) console.log(`  not in front: ${alive} → ${pid()}\n${quiet('logcat -d -b main,system,crash,events').split('\n').filter((l) => /AndroidRuntime|FATAL|dnevnik|am_|wm_|ActivityManager|ActivityTaskManager|Capacitor|DocumentsUI|WindowManager/.test(l)).slice(-90).join('\n')}`);
 check(pid() === alive && /MainActivity/.test(sh('dumpsys activity activities | grep -i resumed')), 'cancelling the save window returns to the diary');
 p = await web();
 check(!(await p.getByText('Копия создана').first().isVisible()), 'no copy is reported when saving was cancelled');
+// The whole way of a file: saved through the system window, then read into an empty diary.
+await p.getByRole('button', { name: 'Сохранить всё для переноса' }).click(); await sleep(4);
+{ sh('uiautomator dump /sdcard/ui.xml'); const m = /text="SAVE"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i.exec(sh('cat /sdcard/ui.xml')); if (m) sh(`input tap ${(+m[1] + +m[3]) / 2 | 0} ${(+m[2] + +m[4]) / 2 | 0}`); else console.log('  no save button'); }
+await sleep(4);
+const saved = quiet('cat /sdcard/Download/care-diary-perenos-*.json');
+let file; try { file = JSON.parse(saved); } catch { /* reported below */ }
+check(file?.profiles?.[0]?.data?.data?.photos?.length > 5, `the file is saved whole (${saved.length} bytes)`);
 sh('input keyevent BACK'); await sleep(2);
 check((await p.evaluate(() => location.hash)) === '#/today', 'the back button returns to «Сегодня»');
 
@@ -125,5 +130,15 @@ start(); await sleep(8);
 p = await web();
 check(await p.getByRole('img', { name: /^Выполнено [1-9]/ }).isVisible(), 'the records stay after a restart');
 shot('9-after-restart');
+if (file) {
+  const name = await p.getByRole('img', { name: /^Выполнено/ }).getAttribute('aria-label');
+  await device.close(); device = undefined;
+  sh(`pm clear ${PKG}`); start(); await sleep(6);
+  p = await web();
+  await p.evaluate((t) => { const i = document.querySelector('input[type=file]'), d = new DataTransfer(); d.items.add(new File([t], 'x.json')); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); }, saved);
+  await sleep(4); p = await web();
+  check((await p.getByRole('img', { name: /^Выполнено/ }).getAttribute('aria-label')) === name, `the records come back in a new installation: ${name}`);
+  shot('10-moved');
+}
 }
 await device.close();

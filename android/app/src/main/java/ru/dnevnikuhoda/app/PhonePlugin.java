@@ -13,11 +13,33 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 
 /** The system "save as" window and the phone settings of this app. */
 @CapacitorPlugin(name = "Phone")
 public class PhonePlugin extends Plugin {
+
+    private File draft() {
+        return new File(getContext().getCacheDir(), "export.tmp");
+    }
+
+    /**
+     * Collects the file piece by piece before the system window opens. Android keeps the arguments of a
+     * waiting call in the saved state of the screen and closes the app when they are larger than about 1 MB.
+     */
+    @PluginMethod
+    public void appendFile(PluginCall call) {
+        try (OutputStream out = new FileOutputStream(draft(), !call.getBoolean("first", false))) {
+            out.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Не удалось подготовить файл. Освободите место в телефоне.");
+        }
+    }
 
     @PluginMethod
     public void saveFile(PluginCall call) {
@@ -33,17 +55,21 @@ public class PhonePlugin extends Plugin {
         if (call == null) return;
         Uri uri = result.getResultCode() == Activity.RESULT_OK && result.getData() != null ? result.getData().getData() : null;
         if (uri == null) {
+            draft().delete();
             call.resolve(new JSObject().put("saved", false));
             return;
         }
         // Writing to a cloud folder may take a while.
         new Thread(() -> {
-            try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "w")) {
+            try (InputStream in = new FileInputStream(draft()); OutputStream out = getContext().getContentResolver().openOutputStream(uri, "w")) {
                 if (out == null) throw new IllegalStateException();
-                out.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+                byte[] part = new byte[65536];
+                for (int n; (n = in.read(part)) > 0;) out.write(part, 0, n);
                 call.resolve(new JSObject().put("saved", true));
             } catch (Exception e) {
                 call.reject("Не удалось сохранить файл. Выберите другую папку.");
+            } finally {
+                draft().delete();
             }
         }).start();
     }
