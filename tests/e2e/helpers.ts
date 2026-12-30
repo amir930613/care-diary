@@ -11,14 +11,25 @@ export const testRegimen = () => {
 export const pngFile = { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from(PIXEL.split(',')[1]!, 'base64') };
 export const jsonFile = (data: unknown, name = 'file.json') => ({ name, mimeType: 'application/json', buffer: Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)) });
 
-export async function onboard(page: Page, withRegimen = true): Promise<void> {
-  await page.goto('./');
-  await expect(page.getByText('требует подтверждения специалистом')).toBeVisible();
-  if (!withRegimen) { await page.getByRole('button', { name: 'Начать без файла' }).click(); return; }
-  await page.getByRole('button', { name: 'Открыть файл схемы' }).click();
-  await page.locator('input[type=file]').setInputFiles(jsonFile(testRegimen()));
+export interface Who { name?: string; birth?: string; health?: string[] }
+/** Most tests use a child, because every entry of a child's schedule needs a doctor. */
+export async function fillProfile(page: Page, { name = 'Тест', birth = '2020-01-15', health = [] }: Who = {}): Promise<void> {
+  await page.getByLabel('Имя').fill(name);
+  await page.getByLabel('Дата рождения').fill(birth);
+  await page.getByRole('button', { name: 'Женский' }).click();
+  if (Number(birth.slice(0, 4)) < 2005) for (const h of health.length ? health : ['Ничего из этого']) await page.getByRole('button', { name: h }).click();
+  await page.getByRole('button', { name: 'Продолжить' }).click();
+}
+export async function loadFile(page: Page, data: unknown): Promise<void> {
+  await page.locator('input[type=file]').setInputFiles(jsonFile(data));
   await page.getByRole('button', { name: 'Загрузить схему' }).click();
-  await expect(page.getByRole('heading', { name: 'Ожидает подтверждения' })).toBeVisible();
+}
+export async function onboard(page: Page, withRegimen = true, who?: Who): Promise<void> {
+  await page.goto('./');
+  await fillProfile(page, who);
+  if (!withRegimen) { await page.getByRole('button', { name: 'Продолжить без файла' }).click(); return; }
+  await loadFile(page, testRegimen());
+  await expect(page.getByRole('heading', { name: 'Составьте схему' })).toBeVisible();
 }
 export const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name }).click();
 export const open = (page: Page, path: string) => page.evaluate((p) => { window.location.hash = p; }, path);
@@ -30,7 +41,7 @@ export async function confirmInstruction(page: Page, id: string, o: FillOptions 
   await page.getByLabel('Точное название по упаковке').fill('Тестовое средство');
   await page.getByLabel('Точная доза').fill('тестовая доза');
   await page.getByLabel('Способ применения').fill('тестовый способ');
-  for (const r of o.regions ?? []) await page.getByRole('group', { name: 'Подтверждённые области' }).getByRole('button', { name: r, exact: true }).click();
+  for (const r of o.regions ?? []) await page.getByRole('group', { name: 'Области нанесения' }).getByRole('button', { name: r, exact: true }).click();
   for (const [i, s] of (o.slots ?? [{ period: 'Утро', time: '08:00' }]).entries()) {
     await page.getByRole('button', { name: 'Добавить время' }).click();
     await page.getByRole('radiogroup', { name: `Время суток, приём ${i + 1}` }).getByRole('radio', { name: s.period }).click();
@@ -47,11 +58,11 @@ export async function confirmInstruction(page: Page, id: string, o: FillOptions 
   if (o.after) {
     await page.getByRole('switch', { name: 'Нужен отсчёт' }).check({ force: true });
     await page.getByLabel('После какого средства').selectOption({ label: o.after[0] });
-    await page.getByLabel('Подтверждённый интервал, минут').fill(String(o.after[1]));
+    await page.getByLabel('Интервал, минут').fill(String(o.after[1]));
   }
   await page.getByLabel('Подходит ли по возрасту').fill('тест');
-  await page.getByLabel('Имя специалиста или документ').fill('Тестовый специалист');
+  await page.getByLabel('Имя врача или документ').fill('Тестовый специалист');
   await page.getByRole('checkbox', { name: /Эти данные я получил/ }).check();
-  await page.getByRole('button', { name: 'Подтвердить и добавить в расписание' }).click();
+  await page.getByRole('button', { name: 'Добавить в схему' }).click();
   await expect(page.getByRole('heading', { name: 'Сегодня', level: 1 })).toBeVisible();
 }

@@ -1,13 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, ChevronDown, FileInput, HeartPulse, Hourglass, NotebookPen, PackageOpen, PersonStanding, ShieldQuestion } from 'lucide-react';
+import { ChevronDown, FileInput, HeartPulse, Hourglass, ListChecks, NotebookPen, PackageOpen, PersonStanding } from 'lucide-react';
 import { useState } from 'react';
 import { db } from '../lib/db';
 import { countOf, fmtDay, fmtWeekday, toDateKey } from '../lib/format';
 import { SECTION_LABEL } from '../lib/labels';
 import { stockIssues } from '../lib/inventory';
+import { needsDoctor } from '../lib/person';
 import { go } from '../lib/router';
 import { groupTasks, nextTask, totals, type Task } from '../lib/schedule';
 import { prefs } from '../lib/storage';
+import { ProfileIcon } from './Profile';
 import { useDay, useNow, useProducts, useRegimen } from '../ui/hooks';
 import { Button, Card, cx, List, Row, Section, Segmented, TabHeader } from '../ui/kit';
 import { ProductThumbs } from '../ui/photos';
@@ -28,16 +30,20 @@ export function Today() {
   const t = totals(tasks);
   const next = nextTask(tasks);
   const waiting = reg.instructions.filter((i) => i.status === 'needs');
+  const doctor = needsDoctor(reg.settings, today);
+  const used = new Set(reg.instructions.filter((i) => i.status !== 'needs' && i.status !== 'cancelled').flatMap((i) => i.productIds));
+  const first = reg.instructions.filter((i) => i.status === 'confirmed').map((i) => i.confirmed?.startDate ?? today).sort()[0];
+  const offer = used.size > 0 ? false : doctor ? waiting.length > 0 || (!reg.instructions.length && products.some((p) => p.brochure)) : products.some((p) => p.brochure?.adultPlan && !used.has(p.id));
   const issues = reg.settings.stockReminders ? products.flatMap((p) => stockIssues(p, today).map((i) => ({ ...i, p }))) : [];
 
   return (
     <>
-      <TabHeader title="Сегодня" sub={`${fmtWeekday(today)}, ${fmtDay(today)}`} />
+      <TabHeader title="Сегодня" sub={`${fmtWeekday(today)}, ${fmtDay(today)}`} action={<button type="button" onClick={() => go('/profiles')} aria-label={`Профиль: ${reg.settings.personName ?? 'без имени'}`} className="flex min-h-11 max-w-[46%] items-center gap-2 rounded-full bg-surface py-1 pr-3.5 pl-1 text-sm font-medium shadow-card transition active:scale-95"><ProfileIcon birth={reg.settings.personBirthDate} className="size-9" /><span className="truncate">{reg.settings.personName}</span></button>} />
       <Card className="flex items-center gap-5">
         <DayRing tasks={tasks} />
         <div className="min-w-0 flex-1">
           {t.total === 0 ? (
-            <><p className="font-semibold">Подтверждённых назначений нет</p><p className="mt-1 text-sm text-soft">{waiting.length ? `Ожидает подтверждения: ${waiting.length}` : 'Расписание появится после подтверждения.'}</p></>
+            <><p className="font-semibold">На сегодня назначений нет</p><p className="mt-1 text-sm text-soft">{!used.size ? 'Задачи появятся, когда вы примете схему.' : first && first > today ? `Схема начнётся ${fmtDay(first)}.` : 'Сегодня по схеме ничего нет.'}</p></>
           ) : (
             <dl className="grid gap-2.5">
               {([['Выполнено', t.done, 'bg-green'], ['Осталось', t.pending, 'bg-sage/50'], ['Пропущено', t.skipped, 'bg-clay/60']] as const).map(([l, v, c]) => (
@@ -57,8 +63,10 @@ export function Today() {
       )}
       {t.total > 0 && !next && <p className="mt-3 rounded-card bg-mist px-5 py-4 font-medium text-green">Все записи на сегодня отмечены.</p>}
 
-      {sources === 0 && reg.instructions.length === 0 && (
-        <Card className="mt-3"><h2 className="font-semibold">Добавьте исходную схему</h2><p className="mt-1 mb-4 text-soft">Откройте личный файл схемы на этом устройстве. Он никуда не отправляется.</p><Button icon={FileInput} className="w-full" onClick={() => go('/import')}>Открыть файл схемы</Button></Card>
+      {offer ? (
+        <Card className="mt-3"><h2 className="font-semibold">Составьте схему</h2><p className="mt-1 mb-4 text-soft">{doctor ? 'Отметьте всё, что разрешил врач. Это один экран на весь список.' : 'Готовая схема по рекомендациям продавца. Её можно изменить перед началом.'}</p><Button icon={ListChecks} className="w-full" onClick={() => go('/plan')}>Открыть схему</Button></Card>
+      ) : sources === 0 && reg.instructions.length === 0 && (
+        <Card className="mt-3"><h2 className="font-semibold">Добавьте средства</h2><p className="mt-1 mb-4 text-soft">Откройте файл со средствами и схемой на этом устройстве. Он никуда не отправляется.</p><Button icon={FileInput} className="w-full" onClick={() => go('/import')}>Открыть файл схемы</Button></Card>
       )}
 
       {t.total > 0 && (
@@ -69,27 +77,13 @@ export function Today() {
         </div>
       )}
 
-      <Section title="Наблюдения">
+      <Section title="Уход">
         <List>
+          {used.size > 0 && <Row icon={ListChecks} title="Схема" sub="Посмотреть, изменить или добавить средства" to="/plan" />}
           <Row icon={NotebookPen} title="Новая запись в дневнике" sub={entries ? `Сегодня: ${countOf(entries, 'запись', 'записи', 'записей')}` : 'Самочувствие, сон, питание, температура'} to="/journal/new" />
-          <Row icon={PersonStanding} title="Карта тела" sub="Подтверждённые области нанесения" to="/body" />
+          <Row icon={PersonStanding} title="Карта тела" sub="Области нанесения из схемы" to="/body" />
         </List>
       </Section>
-
-      {waiting.length > 0 && (
-        <Section title="Ожидает подтверждения" action={<span className="nums rounded-full bg-clay-bg px-2.5 py-1 text-sm font-semibold text-clay">{waiting.length}</span>}>
-          <p className="mb-3 flex gap-2.5 px-1 text-sm text-soft"><ShieldQuestion size={19} className="shrink-0 text-clay" aria-hidden />Это перенесено из рукописи и не является назначением. Записи не считаются пропущенными.</p>
-          <List>
-            {waiting.map((i) => (
-              <button key={i.id} type="button" onClick={() => go(`/instruction/${i.id}`)} className="flex w-full items-center gap-3 p-3 text-left transition active:bg-sunken">
-                <ProductThumbs ids={i.productIds} className="h-14 w-[45px]" />
-                <span className="min-w-0 flex-1"><span className="block leading-snug font-medium">{i.title}</span><span className="block text-sm text-soft">{i.section === 'unresolved' ? 'Требует уточнения' : SECTION_LABEL[i.section]}</span></span>
-                <ArrowRight size={18} className="shrink-0 text-faint" aria-hidden />
-              </button>
-            ))}
-          </List>
-        </Section>
-      )}
 
       {issues.length > 0 && (
         <Section title="Запасы"><List>{issues.slice(0, 4).map((i) => <Row key={i.p.id + i.level} icon={i.level === 'low' ? PackageOpen : Hourglass} title={i.p.name} sub={<span className="text-clay">{i.text}</span>} to="/inventory" />)}</List></Section>

@@ -4,6 +4,8 @@
 - **iPhone notifications** need the app on the Home Screen and the user's permission.
 - **Storage** lives in one browser on one device. The system may clear it when space is short, and Safari may clear sites that are not installed and not used for a while. The app asks for persistent storage and warns when it is not granted. Regular backups are the only reliable protection.
 - **Protection**: records on the device are not encrypted by the app. A backup is encrypted only when a password is set. A forgotten password cannot be recovered.
+- **Profiles**: each has its own database on this device. Reminders, backup and restore work for the open profile only.
+- **Seller's plan for adults** repeats a brochure. It is not medical advice, and it is unavailable for people under 18, in pregnancy and while breastfeeding.
 - **Date and time pickers** are the phone's own, so inside a field they follow the phone's region format. All other text uses the 24-hour format.
 - **Body map** is a simplified drawing for orientation, not a medical atlas.
 - **Tested** in desktop Chrome at Pixel 7, iPhone 15 and iPhone SE screen sizes. Not tested on physical devices or in Safari/WebKit.

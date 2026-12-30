@@ -1,9 +1,10 @@
 import { db, getSettings, type CareDB } from './db';
 import { dateRange, fmtDateTime, fmtFrequency, fmtShort, fmtTime, toDateKey } from './format';
-import { ACTIVITY, APPETITE, MOOD, PERIOD_LABEL, SLEEP_QUALITY, STATUS_LABEL, WELLBEING } from './labels';
+import { ACTIVITY, APPETITE, basisLabel, MOOD, PERIOD_LABEL, SLEEP_QUALITY, STATUS_LABEL, WELLBEING } from './labels';
+import { HEALTH_LABEL } from './person';
 import { regionLabel } from './regions';
 import { buildDay, totals, type Task, type Totals } from './schedule';
-import type { Confirmed, DateKey, Instruction, JournalEntry, Product, SourceRecord } from './types';
+import type { Confirmed, DateKey, Instruction, JournalEntry, Product, Settings, SourceRecord } from './types';
 
 export interface ReportOptions {
   from: DateKey; to: DateKey; productIds: string[];
@@ -14,6 +15,7 @@ export interface Report {
   createdAt: string;
   person?: string;
   birthDate?: DateKey;
+  about: [string, string][];
   products: Product[];
   instructions: { instruction: Instruction; sources: SourceRecord[] }[];
   notes: SourceRecord[];
@@ -22,6 +24,11 @@ export interface Report {
   journal: JournalEntry[];
   questions: { from: string; text: string }[];
 }
+
+const aboutRows = ({ person: p }: Settings): [string, string][] => [
+  ['Пол', p?.sex === 'female' ? 'женский' : p?.sex === 'male' ? 'мужской' : ''], ['Вес', p?.weightKg ? `${p.weightKg.toLocaleString('ru-RU')} кг` : ''],
+  ['Отмечено в профиле', (p?.health ?? []).map((h) => HEALTH_LABEL[h].toLowerCase()).join(', ')], ['Аллергии', p?.allergies ?? ''], ['Болезни и лекарства', p?.conditions ?? ''],
+].filter((r): r is [string, string] => Boolean(r[1]));
 
 export async function buildReport(options: ReportOptions, d: CareDB = db, now = new Date()): Promise<Report> {
   const [products, instructions, versions, sources, settings, logs, journal] = await Promise.all([
@@ -39,7 +46,7 @@ export async function buildReport(options: ReportOptions, d: CareDB = db, now = 
   const used = new Set(instructions.flatMap((i) => i.sourceIds));
   journal.sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
   return {
-    options, createdAt: now.toISOString(), person: settings.personName, birthDate: settings.personBirthDate,
+    options, createdAt: now.toISOString(), person: settings.personName, birthDate: settings.personBirthDate, about: aboutRows(settings),
     products: products.filter((p) => all || picked.has(p.id)),
     instructions: chosen.map((instruction) => ({ instruction, sources: instruction.sourceIds.flatMap((id) => byId.get(id) ?? []) })),
     notes: all ? sources.filter((s) => !used.has(s.id)) : [],
@@ -74,7 +81,10 @@ export function confirmedRows(c: Confirmed, products: Product[]): [string, strin
     if (p.temperature) rows.push(['Температура приготовления', p.temperature]);
     rows.push(['Порядок приготовления', p.steps.join('; ')], ['Количество для применения', p.administrationAmount]);
   }
-  rows.push(['Возраст', c.ageSuitability], ['Подтверждение', `${c.clinician}, ${fmtShort(c.confirmedAt)} (внесено пользователем)`]);
+  if (c.phases) rows.push(['По дням', c.phases.map((f) => `${fmtShort(f.from)} – ${fmtShort(f.to)}: ${f.dose ?? c.dose}, ${c.slots.filter((s) => f.slots.includes(s.id)).map((s) => PERIOD_LABEL[s.period].toLowerCase()).join(' и ')}`).join('\n')]);
+  if (c.ageSuitability) rows.push(['Возраст', c.ageSuitability]);
+  rows.push(['Основание', basisLabel(c.basis)]);
+  if (c.clinician) rows.push(['Врач или документ', `${c.clinician}, ${fmtShort(c.confirmedAt)}`]);
   if (c.comments) rows.push(['Комментарий', c.comments]);
   return rows;
 }
@@ -114,7 +124,7 @@ export function reportCsv(r: Report): string {
   if (o.questions) for (const q of r.questions) rows.push(['Вопрос врачу', '', '', '', q.from, '', '', '', q.text]);
   if (o.regimen) for (const { instruction: i, sources } of r.instructions) {
     for (const s of sources) rows.push([s.origin === 'verbal' ? 'Со слов владельца дневника' : 'Рукописная запись (исходная)', '', '', '', i.title, 'Не является подтверждённым назначением', '', '', s.transcription ?? s.transcriptionNote ?? '']);
-    if (i.confirmed && i.status !== 'needs') rows.push(['Назначение со слов специалиста', '', '', '', i.title, STATUS_LABEL[i.status], i.confirmed.dose, i.confirmed.route, confirmedRows(i.confirmed, r.products).map(([k, v]) => `${k}: ${v}`).join('; ')]);
+    if (i.confirmed && i.status !== 'needs') rows.push([i.confirmed.basis && i.confirmed.basis !== 'clinician' ? 'Без назначения врача' : 'Назначение со слов врача', '', '', '', i.title, STATUS_LABEL[i.status], i.confirmed.dose, i.confirmed.route, confirmedRows(i.confirmed, r.products).map(([k, v]) => `${k}: ${v}`).join('; ')]);
   }
   return toCsv(rows);
 }

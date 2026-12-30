@@ -3,7 +3,7 @@ import regularUrl from '../assets/fonts/GolosText-Regular.ttf?url';
 import boldUrl from '../assets/fonts/GolosText-SemiBold.ttf?url';
 import { toBase64 } from './blobs';
 import { fmtShort, fmtTime } from './format';
-import { sourceLabel, STATUS_LABEL } from './labels';
+import { basisLabel, sourceLabel, STATUS_LABEL } from './labels';
 import { confirmedRows, generatedLine, groupQuestions, journalRows, reportTasks, TASK_STATE_LABEL, type Report } from './report';
 
 const INK = '#232826', SOFT = '#5C6661', GREEN = '#24483E', LINE = '#D9D6CA', TINT = '#F1F0E8';
@@ -29,16 +29,17 @@ export function reportDefinition(r: Report): TDocumentDefinitions {
   const o = r.options;
   const body: Content[] = [
     { text: 'Дневник ухода', style: 'h1' },
-    { text: `Отчёт для специалиста за период ${fmtShort(o.from)} – ${fmtShort(o.to)}`, color: SOFT, margin: [0, 2, 0, 0] },
+    { text: `Отчёт для врача за период ${fmtShort(o.from)} – ${fmtShort(o.to)}`, color: SOFT, margin: [0, 2, 0, 0] },
   ];
   if (r.person) body.push({ text: `${r.person}${r.birthDate ? `, дата рождения ${fmtShort(r.birthDate)}` : ''}`, margin: [0, 6, 0, 0] });
+  if (r.about.length) body.push(pairs(r.about));
   body.push({
     margin: [0, 12, 0, 4], layout: { ...plain, fillColor: () => TINT, paddingLeft: () => 10, paddingTop: () => 8, paddingBottom: () => 8 },
-    table: { widths: ['*'], body: [[{ text: 'Записи внесены пользователем. Рукописная схема не является медицинским назначением. Отметка о подтверждении внесена со слов специалиста и приложением не проверялась.', fontSize: 9 }]] },
+    table: { widths: ['*'], body: [[{ text: 'Записи внесены пользователем. Рукописная схема не является медицинским назначением. Основание каждого назначения указано рядом с ним и приложением не проверялось.', fontSize: 9 }]] },
   });
   if (o.history) {
     const t = r.totals;
-    body.push(h2('Сводка по подтверждённым назначениям'), pairs([
+    body.push(h2('Сводка по назначениям из схемы'), pairs([
       ['Запланировано', String(t.total)], ['Выполнено', String(t.done)], ['Пропущено', String(t.skipped)], ['Нет отметки', String(t.unmarked)],
     ]));
   }
@@ -51,8 +52,8 @@ export function reportDefinition(r: Report): TDocumentDefinitions {
       for (const s of sources) {
         body.push({ text: [{ text: `${sourceLabel(s)}: `, color: SOFT }, s.transcription ? `«${s.transcription}»` : s.transcriptionNote ?? 'текст не расшифрован'], fontSize: 9.5, margin: [0, 1, 0, 2] });
       }
-      if (c && i.status !== 'needs') body.push({ text: 'Внесено со слов специалиста:', color: SOFT, fontSize: 9.5, margin: [0, 4, 0, 0] }, pairs(confirmedRows(c, r.products)));
-      else body.push({ text: 'Подтверждённого назначения нет.', fontSize: 9.5, margin: [0, 1, 0, 4] });
+      if (c && i.status !== 'needs') body.push({ text: `${basisLabel(c.basis)}:`, color: SOFT, fontSize: 9.5, margin: [0, 4, 0, 0] }, pairs(confirmedRows(c, r.products)));
+      else body.push({ text: 'В схему не входит.', fontSize: 9.5, margin: [0, 1, 0, 4] });
     }
     for (const s of r.notes) body.push({ text: [{ text: `${s.title}. `, bold: true }, s.transcriptionNote ?? s.transcription ?? ''], fontSize: 9.5, margin: [0, 6, 0, 0] });
   }
@@ -81,13 +82,13 @@ export function reportDefinition(r: Report): TDocumentDefinitions {
     }
   }
   if (o.questions) {
-    body.push(h2('Вопросы специалисту'));
+    body.push(h2('Вопросы врачу'));
     if (!r.questions.length) body.push({ text: 'Вопросов нет.', color: SOFT });
     for (const [from, list] of groupQuestions(r)) body.push({ text: from, bold: true, margin: [0, 6, 0, 2], headlineLevel: 2 }, { ul: list.map((text) => ({ text, margin: [0, 0, 0, 2] })), markerColor: SOFT });
   }
   return {
     pageSize: 'A4', pageMargins: [44, 44, 44, 52], content: body, language: 'ru-RU',
-    info: { title: 'Дневник ухода: отчёт для специалиста' },
+    info: { title: 'Дневник ухода: отчёт для врача' },
     defaultStyle: { font: 'Golos', fontSize: 10, color: INK, lineHeight: 1.25 },
     styles: { h1: { fontSize: 20, bold: true, color: GREEN }, h2: { fontSize: 13, bold: true, color: GREEN, margin: [0, 16, 0, 6] } },
     pageBreakBefore: (node, q) => Boolean(node.headlineLevel) && q.getFollowingNodesOnPage().length === 0,

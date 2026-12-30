@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveFile } from '../lib/blobs';
 import { exportBackup, isEncrypted, parseJson, readBackup, restoreBackup, type BackupFile } from '../lib/backup';
 import { db, patchSettings } from '../lib/db';
-import { countOf, daysBetween, fmtDateTime, isDateKey, isTimeKey, toDateKey } from '../lib/format';
+import { countOf, daysBetween, fmtDateTime, isTimeKey, toDateKey } from '../lib/format';
 import { remindersIcs } from '../lib/ics';
 import { PERIOD_LABEL, PERIODS } from '../lib/labels';
 import { importRegimen, validateRegimen, type RegimenFile } from '../lib/regimen';
@@ -13,6 +13,7 @@ import { go } from '../lib/router';
 import { checkStorage, isStandalone, prefs, requestPersistence, wipeEverything, type StorageState } from '../lib/storage';
 import { applyTheme, type Theme } from '../lib/theme';
 import type { Settings } from '../lib/types';
+import { ProfileRow } from './Profile';
 import { useFeedback } from '../ui/feedback';
 import { useRegimen, useSettings } from '../ui/hooks';
 import { Button, Card, Facts, List, Notice, Page, Row, Section, Segmented, Switch, TabHeader, TextField } from '../ui/kit';
@@ -25,22 +26,19 @@ export function SettingsScreen() {
   if (!s || last === undefined) return <div aria-busy="true" className="min-h-dvh" />;
   const save = (p: Partial<Settings>) => void patchSettings(p).catch(fail);
   const wipe = async () => {
-    if (!(await ask({ title: 'Удалить все данные?', text: 'Схема, фотографии, история и дневник исчезнут с устройства. Без резервной копии вернуть их нельзя.', confirm: 'Удалить всё', danger: true }))) return;
+    if (!(await ask({ title: 'Удалить все данные?', text: 'Все профили, их схемы, фотографии, история и дневники исчезнут с устройства. Без резервной копии вернуть их нельзя.', confirm: 'Удалить всё', danger: true }))) return;
     try { await wipeEverything(); window.location.hash = '/today'; window.location.reload(); } catch (e) { fail(e); }
   };
   const age = last ? daysBetween(toDateKey(new Date(last.at)), toDateKey(new Date())) : null;
   return (
     <>
       <TabHeader title="Настройки" />
-      <Card className="grid gap-4">
-        <TextField label="Имя того, за кем ухаживаете" value={s.personName ?? ''} onChange={(personName) => save({ personName: personName || undefined })} />
-        <TextField label="Дата рождения" type="date" max={toDateKey(new Date())} value={s.personBirthDate ?? ''} onChange={(v) => save({ personBirthDate: isDateKey(v) ? v : undefined })} hint="Имя и дата попадут только в отчёт" />
-      </Card>
+      <ProfileRow s={s} />
       <Section title="Оформление"><Segmented label="Тема" value={theme} onChange={(t) => { setTheme(t); prefs.set('theme', t); applyTheme(t); }} options={[{ value: 'system', label: 'Как в системе' }, { value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Тёмная' }]} /></Section>
       <Section title="Общее время"><Card><div className="grid gap-3 min-[420px]:grid-cols-3">{PERIODS.map((p) => <TextField key={p} label={PERIOD_LABEL[p]} type="time" value={s.periodTimes[p]} onChange={(v) => { if (isTimeKey(v)) save({ periodTimes: { ...s.periodTimes, [p]: v } }); }} />)}</div><p className="mt-3 text-sm text-soft">Действует для назначений без собственного времени.</p></Card></Section>
       <Section title="Напоминания"><List><Row icon={BellRing} title="Напоминания и звук" sub={s.remindersEnabled ? 'Включены' : 'Выключены'} to="/reminders" /></List></Section>
       <Section title="Данные"><List>
-        <Row icon={FileInput} title="Открыть файл схемы" sub="Личный файл с рукописной схемой" to="/import" />
+        <Row icon={FileInput} title="Открыть файл схемы" sub="Средства, фото и личная схема" to="/import" />
         <Row icon={DatabaseBackup} title="Резервная копия" sub={age === null ? <span className="text-clay">Копии ещё нет</span> : age === 0 ? 'Последняя: сегодня' : <span className={age > 14 ? 'text-clay' : ''}>Последняя: {countOf(age, 'день', 'дня', 'дней')} назад</span>} to="/backup" />
         <Row icon={FileText} title="Отчёт для врача" to="/report" />
       </List></Section>
@@ -66,7 +64,7 @@ export function Reminders() {
   return (
     <Page title="Напоминания" fallback="/settings">
       <List>
-        <Switch label="Показывать напоминания" sub="Только для подтверждённых назначений" checked={s.remindersEnabled} onChange={(remindersEnabled) => save({ remindersEnabled })} />
+        <Switch label="Показывать напоминания" sub="Только для назначений из схемы" checked={s.remindersEnabled} onChange={(remindersEnabled) => save({ remindersEnabled })} />
         <Switch label="Звук" checked={s.soundEnabled} onChange={(soundEnabled) => { save({ soundEnabled }); if (soundEnabled) { unlockAudio(); setTimeout(chime, 120); } }} />
         <Switch label="Название средства в уведомлении" sub="Его увидит каждый, кто посмотрит на экран" checked={s.showNamesInNotifications} onChange={(showNamesInNotifications) => save({ showNamesInNotifications })} />
         <Switch label="Запасы и сроки годности" sub="Предупреждать на экране «Сегодня»" checked={s.stockReminders} onChange={(stockReminders) => save({ stockReminders })} />
@@ -80,7 +78,7 @@ export function Reminders() {
       <Section title="Когда приложение закрыто"><Card>
         <p className="text-soft">Телефон останавливает закрытые веб-приложения, поэтому напоминания и таймеры дневника надёжно работают, только пока он открыт. Чтобы не пропустить время, добавьте повторяющиеся события в календарь телефона. В них нет названий и доз.</p>
         <Button className="mt-4 w-full" variant="secondary" icon={CalendarPlus} disabled={!times.length} onClick={() => void saveFile(new Blob([remindersIcs(times)], { type: 'text/calendar' }), 'Напоминания.ics').catch(fail)}>Файл для календаря</Button>
-        <p className="mt-3 text-sm text-soft">{times.length ? 'Если время изменится, удалите старые события и добавьте файл снова.' : 'Доступно после подтверждения назначений.'}</p>
+        <p className="mt-3 text-sm text-soft">{times.length ? 'Если время изменится, удалите старые события и добавьте файл снова.' : 'Доступно, когда в схеме есть назначения.'}</p>
       </Card></Section>
       {confirmed.length > 0 && <Section title="По назначениям"><List>{confirmed.map((i) => <Switch key={i.id} label={i.title} checked={i.reminder.enabled} onChange={(enabled) => void db.instructions.update(i.id, { reminder: { ...i.reminder, enabled } })} />)}</List></Section>}
     </Page>
@@ -103,9 +101,9 @@ export function ImportScreen() {
   };
   return (
     <Page title="Файл схемы" fallback="/settings">
-      <Card><p className="mb-4 text-soft">Выберите личный файл с рукописной схемой. Он читается на этом устройстве и никуда не отправляется.</p><FilePick onText={read}>Выбрать файл</FilePick></Card>
+      <Card><p className="mb-4 text-soft">Выберите файл со средствами и схемой. Он читается на этом устройстве и никуда не отправляется.</p><FilePick onText={read}>Выбрать файл</FilePick><Button variant="quiet" className="mt-2 w-full" onClick={() => go('/today', true)}>Продолжить без файла</Button></Card>
       {error && <div className="mt-4" role="alert"><Notice tone="red">{error}</Notice></div>}
-      {file && <Card className="mt-4"><h2 className="font-semibold">{file.title}</h2><Facts rows={[['Строк рукописи', file.sources.length], ['Черновиков назначений', file.drafts.length], ['Фотографий упаковок', file.photos.length]]} /><div className="my-4"><Notice>Все записи получат статус «Требует подтверждения». Задач и напоминаний не будет, пока вы не внесёте указания специалиста.</Notice></div><Button className="w-full" onClick={() => void run()}>Загрузить схему</Button></Card>}
+      {file && <Card className="mt-4"><h2 className="font-semibold">{file.title}</h2><Facts rows={[['Строк рукописи', file.sources.length], ['Черновиков назначений', file.drafts.length], ['Фотографий упаковок', file.photos.length]]} /><div className="my-4"><Notice>Задач и напоминаний файл не создаёт. Они появятся, когда вы примете схему.</Notice></div><Button className="w-full" onClick={() => void run()}>Загрузить схему</Button></Card>}
     </Page>
   );
 }
@@ -124,7 +122,7 @@ export function Backup() {
     try { const blob = await exportBackup(protect ? pass : undefined); await saveFile(blob, `care-diary-backup-${toDateKey(new Date())}.json`); toast('Копия создана'); setPass(''); setAgain(''); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   const restore = async (file: BackupFile, encrypted: boolean) => {
-    if (!(await ask({ title: 'Восстановить копию?', text: `Копия от ${file.createdAt ? fmtDateTime(file.createdAt) : 'неизвестной даты'}. Все текущие данные на устройстве будут заменены.`, confirm: 'Заменить данные', danger: true }))) return;
+    if (!(await ask({ title: 'Восстановить копию?', text: `Копия от ${file.createdAt ? fmtDateTime(file.createdAt) : 'неизвестной даты'}. Все данные открытого профиля будут заменены.`, confirm: 'Заменить данные', danger: true }))) return;
     setBusy(true);
     try { await restoreBackup(file, encrypted); setLocked(null); setOpenPass(''); toast('Данные восстановлены'); } catch (e) { fail(e); } finally { setBusy(false); }
   };
@@ -137,13 +135,13 @@ export function Backup() {
   return (
     <Page title="Резервная копия" fallback="/settings">
       <Card className="grid gap-4">
-        <p className="text-soft">В копию входят схема, фотографии, история, дневник и настройки. Храните её вне этого телефона.</p>
+        <p className="text-soft">В копию открытого профиля входят схема, фотографии, история, дневник и настройки. Храните её вне этого телефона.</p>
         <div className="-mx-4"><Switch label="Защитить паролем" sub="Забытый пароль восстановить нельзя" checked={protect} onChange={setProtect} /></div>
         {protect && <><TextField label="Пароль" type="password" autoComplete="new-password" value={pass} onChange={setPass} hint="Не короче 8 символов" /><TextField label="Повторите пароль" type="password" autoComplete="new-password" value={again} onChange={setAgain} error={again && pass !== again ? 'Пароли не совпадают.' : undefined} /></>}
         <Button icon={protect ? LockKeyhole : Download} disabled={busy || bad} onClick={() => void save()}>{busy ? 'Подождите…' : 'Создать копию'}</Button>
       </Card>
       <Section title="Восстановление"><Card className="grid gap-4">
-        <p className="text-soft">Данные на устройстве будут заменены данными из файла.</p>
+        <p className="text-soft">Данные открытого профиля будут заменены данными из файла.</p>
         <FilePick onText={read}>Выбрать копию</FilePick>
         {locked !== null && <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void open(locked, openPass); }}><TextField label="Пароль копии" type="password" autoComplete="off" value={openPass} onChange={setOpenPass} /><Button type="submit" variant="secondary" disabled={!openPass || busy}>Открыть копию</Button></form>}
         {error && <div role="alert"><Notice tone="red">{error}</Notice></div>}
@@ -181,8 +179,8 @@ export function About() {
     <Page title="О приложении" fallback="/settings">
       <Card className="py-2"><Facts rows={[['Версия', __APP_VERSION__], ['Хранилище', state ? STORAGE_TEXT[state] : '…'], ['Занято', used === null ? 'Не указано' : `${(used / 1048576).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`]]} />
         {state === 'best-effort' && <Button small variant="secondary" className="my-3 w-full" onClick={() => void requestPersistence().then((ok) => { setState(ok ? 'persistent' : 'best-effort'); toast(ok ? 'Хранилище защищено' : 'Браузер отказал. Установите приложение на экран «Домой» и делайте копии.'); })}>Защитить хранилище</Button>}</Card>
-      <Section title="Назначение"><Card className="grid gap-3"><p>Приложение предназначено для ведения дневника ухода. Исходная схема перенесена из рукописных записей и требует подтверждения специалистом.</p><p>Оно не ставит диагнозы, не рассчитывает дозы и не советует средства. Подтверждение вносите вы сами, приложение его не проверяет.</p></Card></Section>
-      <Section title="Конфиденциальность"><Card className="grid gap-3"><p>Все данные хранятся только на этом устройстве. Нет рекламы, аналитики, учётных записей и внешних серверов.</p><p>Тот, у кого есть доступ к разблокированному телефону, может открыть дневник. Копия без пароля тоже читается без ограничений.</p></Card></Section>
+      <Section title="Назначение"><Card className="grid gap-3"><p>Приложение предназначено для ведения дневника ухода. Оно не ставит диагнозы и не рассчитывает дозы.</p><p>Взрослым приложение показывает рекомендации продавца и отдельно отмечает, что это не назначение врача. Детям, беременным и кормящим схему составляет только врач. Указания врача вносите вы сами, приложение их не проверяет.</p></Card></Section>
+      <Section title="Конфиденциальность"><Card className="grid gap-3"><p>Все данные хранятся только на этом устройстве. Профили тоже хранятся здесь. Нет рекламы, аналитики и внешних серверов.</p><p>Тот, у кого есть доступ к разблокированному телефону, может открыть дневник. Копия без пароля тоже читается без ограничений.</p></Card></Section>
     </Page>
   );
 }

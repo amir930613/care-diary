@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
 import { seedProducts } from './catalog';
+import { prefs } from './prefs';
 import type {
   BackupMeta, Instruction, InstructionVersion, JournalEntry, Photo, PrepRun, Product, Settings, SourceRecord, TaskLog, Timer,
 } from './types';
@@ -54,7 +55,10 @@ export class CareDB extends Dexie {
   }
 }
 
-export const db = new CareDB();
+/** The first profile keeps the original database, so earlier records need no migration. */
+export const dbName = (profile: string): string => (profile === 'main' ? 'care-diary' : `care-diary-p-${profile}`);
+export const activeProfile = prefs.get<string>('profile', 'main');
+export const db = new CareDB(dbName(activeProfile));
 
 export async function getSettings(d: CareDB = db): Promise<Settings> {
   const s = await d.settings.get('main');

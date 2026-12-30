@@ -21,3 +21,7 @@ export const regimen = (): RegimenFile => ({
   drafts: [{ id: 'i1', title: 'A', section: 'morning', sourceIds: ['s1'], productIds: ['shield'] }, { id: 'i2', title: 'B', section: 'external', sourceIds: ['s2'], productIds: ['unknown12'] }],
   photos: [{ id: 'p1', productId: 'shield', kind: 'package', data: PIXEL }],
 });
+
+/** Invented directions for adults, used by the plan tests. */
+export const adultPlan = { dose: 'доза А', route: 'внутрь', periods: ['morning' as const, 'evening' as const], cautions: { bee: 'осторожно, пчёлы' }, phases: [{ days: [1, 2] as [number, number], periods: ['morning' as const, 'evening' as const] }, { days: [5, 6] as [number, number], periods: ['morning' as const] }] };
+export const brochure = (p = {}) => ({ title: 'Брошюра', match: 'same' as const, how: 'указания', rows: [{ label: '1–3 года', value: '1 капля' }], adultPlan, ...p });

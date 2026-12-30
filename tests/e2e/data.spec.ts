@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { confirmInstruction, jsonFile, onboard, open, pngFile, tab } from './helpers';
+import { confirmInstruction, fillProfile, jsonFile, onboard, open, pngFile, tab } from './helpers';
 
 test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e; }); });
 // The share sheet cannot be driven from a test, so files go through the ordinary download.
@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => { await page.addInitScript(() => { Object.de
 test('all tabs and secondary screens open without overflow', async ({ page }) => {
   await onboard(page);
   for (const [t, h] of [['Средства', 'Средства'], ['Календарь', 'Календарь'], ['Дневник', 'Дневник наблюдений'], ['Настройки', 'Настройки'], ['Сегодня', 'Сегодня']] as const) { await tab(page, t); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
-  for (const p of ['inventory', 'prep', 'sources', 'stats', 'report', 'journal/charts', 'journal/new', 'reminders', 'backup', 'install', 'about', 'import', 'body', 'verify/i4', 'instruction/i2', 'nope']) {
+  for (const p of ['inventory', 'prep', 'sources', 'stats', 'report', 'journal/charts', 'journal/new', 'reminders', 'backup', 'install', 'about', 'import', 'body', 'plan', 'profiles', 'profile', 'verify/i4', 'instruction/i2', 'nope']) {
     await open(page, `/${p}`);
     await expect(page.getByRole('heading').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), p).toBeLessThanOrEqual(0);
@@ -93,7 +93,8 @@ test('encrypted backup restores after deleting everything', async ({ page }) => 
   await tab(page, 'Настройки');
   await page.getByRole('button', { name: 'Удалить все данные' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить всё' }).click();
-  await page.getByRole('button', { name: 'Начать без файла' }).click();
+  await fillProfile(page);
+  await page.getByRole('button', { name: 'Продолжить без файла' }).click();
   await expect(page.getByTestId('task')).toHaveCount(0);
   await open(page, '/backup');
   await page.getByLabel('Выбрать файл').setInputFiles(jsonFile(file));

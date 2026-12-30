@@ -8,7 +8,7 @@ export function DayRing({ tasks, size = 148 }: { tasks: Task[]; size?: number })
   const seg = len / Math.max(n, 1) - gap;
   const done = tasks.filter((t) => t.state === 'done').length;
   return (
-    <div className="relative shrink-0" style={{ width: `min(${size}px, 36vw)`, aspectRatio: 1 }} role="img" aria-label={n ? `Выполнено ${done} из ${n}` : 'Подтверждённых назначений нет'}>
+    <div className="relative shrink-0" style={{ width: `min(${size}px, 36vw)`, aspectRatio: 1 }} role="img" aria-label={n ? `Выполнено ${done} из ${n}` : 'Назначений нет'}>
       <svg viewBox="0 0 148 148" className="size-full -rotate-90" aria-hidden>
         {n === 0 && <circle cx="74" cy="74" r={r} fill="none" stroke="var(--sage)" strokeOpacity=".55" strokeWidth="9" strokeDasharray="1 11.98" strokeLinecap="round" />}
         {tasks.map((t, i) => {

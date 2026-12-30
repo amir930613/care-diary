@@ -2,7 +2,7 @@ import { FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { saveFile } from '../lib/blobs';
 import { fmtShort, fmtTime, isDateKey, shiftDate, toDateKey } from '../lib/format';
-import { sourceLabel } from '../lib/labels';
+import { basisLabel, sourceLabel } from '../lib/labels';
 import { buildReport, confirmedRows, generatedLine, groupQuestions, journalRows, reportCsv, reportFileName, reportTasks, TASK_STATE_LABEL, type Report, type ReportOptions } from '../lib/report';
 import { useFeedback } from '../ui/feedback';
 import { useProducts } from '../ui/hooks';
@@ -45,7 +45,7 @@ export function ReportScreen() {
           <Switch label="История применения" checked={o.history} onChange={(history) => set({ history })} />
           <Switch label="Пропуски" checked={o.skipped} onChange={(skipped) => set({ skipped })} />
           <Switch label="Наблюдения из дневника" checked={o.journal} onChange={(journal) => set({ journal })} />
-          <Switch label="Вопросы специалисту" checked={o.questions} onChange={(questions) => set({ questions })} />
+          <Switch label="Вопросы врачу" checked={o.questions} onChange={(questions) => set({ questions })} />
         </div></Section>
         <Section title="Средства"><div className="flex flex-wrap gap-2"><Chip on={!o.productIds.length} onClick={() => set({ productIds: [] })}>Все</Chip>{products.map((p) => <Chip key={p.id} on={o.productIds.includes(p.id)} onClick={() => set({ productIds: o.productIds.includes(p.id) ? o.productIds.filter((x) => x !== p.id) : [...o.productIds, p.id] })}>{p.name}</Chip>)}</div></Section>
         <div className="mt-6 grid grid-cols-2 gap-2">
@@ -68,16 +68,17 @@ function Preview({ r }: { r: Report }) {
       <h2 className="text-xl font-semibold text-green">Дневник ухода</h2>
       <p className="text-soft">Отчёт за период {fmtShort(o.from)} – {fmtShort(o.to)}</p>
       {r.person && <p className="mt-2 font-medium">{r.person}{r.birthDate && `, дата рождения ${fmtShort(r.birthDate)}`}</p>}
-      <p className="mt-3 rounded-xl bg-sunken p-3">Записи внесены пользователем. Рукописная схема не является медицинским назначением. Отметка о подтверждении внесена со слов специалиста и приложением не проверялась.</p>
-      {o.history && <><H>Сводка по подтверждённым назначениям</H><Facts rows={[['Запланировано', r.totals.total], ['Выполнено', r.totals.done], ['Пропущено', r.totals.skipped], ['Нет отметки', r.totals.unmarked]]} /></>}
+      {r.about.length > 0 && <Facts rows={r.about} />}
+      <p className="mt-3 rounded-xl bg-sunken p-3">Записи внесены пользователем. Рукописная схема не является медицинским назначением. Основание каждого назначения указано рядом с ним и приложением не проверялось.</p>
+      {o.history && <><H>Сводка по назначениям из схемы</H><Facts rows={[['Запланировано', r.totals.total], ['Выполнено', r.totals.done], ['Пропущено', r.totals.skipped], ['Нет отметки', r.totals.unmarked]]} /></>}
       {o.regimen && <><H>Назначения</H>{r.instructions.length === 0 && <p className="text-soft">Назначений нет.</p>}<div className="grid gap-4">{r.instructions.map(({ instruction: i, sources }) => (
         <div key={i.id} className="break-inside-avoid"><p className="flex flex-wrap items-center gap-2 font-semibold">{i.title}<StatusBadge status={i.status} /></p>
           {sources.map((s) => <p key={s.id} className="mt-1"><span className="text-soft">{sourceLabel(s)}: </span>{s.transcription ? `«${s.transcription}»` : s.transcriptionNote}</p>)}
-          {i.confirmed && i.status !== 'needs' ? <><p className="mt-2 text-soft">Внесено со слов специалиста:</p><Facts rows={confirmedRows(i.confirmed, r.products)} /></> : <p className="mt-1">Подтверждённого назначения нет.</p>}</div>
+          {i.confirmed && i.status !== 'needs' ? <><p className="mt-2 text-soft">{basisLabel(i.confirmed.basis)}:</p><Facts rows={confirmedRows(i.confirmed, r.products)} /></> : <p className="mt-1">В схему не входит.</p>}</div>
       ))}{r.notes.map((s) => <p key={s.id}><strong className="font-semibold">{s.title}. </strong>{s.transcriptionNote ?? s.transcription}</p>)}</div></>}
       {(o.history || o.skipped) && <><H>{o.history ? 'История применения' : 'Пропущенные записи'}</H>{tasks.length ? <ul className="divide-y divide-line">{tasks.map((t) => <li key={t.id} className="flex gap-3 py-2"><span className="nums w-[84px] shrink-0 text-soft">{fmtShort(t.date)}<br />{t.time}</span><span className="min-w-0 flex-1"><span className="font-medium">{t.snapshot.title}</span><br />{t.snapshot.dose}, {t.snapshot.route}{(t.log?.reason || t.log?.note) && <span className="block text-soft">{[t.log.reason, t.log.note].filter(Boolean).join('. ')}</span>}</span><span className="shrink-0 text-right">{TASK_STATE_LABEL[t.state]}{t.log?.at && <span className="nums block text-soft">{fmtTime(t.log.at)}</span>}</span></li>)}</ul> : <p className="text-soft">За период записей нет.</p>}</>}
       {o.journal && <><H>Наблюдения</H>{r.journal.length === 0 && <p className="text-soft">За период записей нет.</p>}{r.journal.map((j) => { const rows = journalRows(j).filter(([k]) => k !== 'Вопрос врачу'); return rows.length > 0 && <div key={j.id} className="mb-3 break-inside-avoid"><p className="font-semibold">{fmtShort(j.date)}, {j.time}</p><Facts rows={rows} /></div>; })}</>}
-      {o.questions && <><H>Вопросы специалисту</H>{r.questions.length ? <div className="grid gap-3">{groupQuestions(r).map(([from, list]) => <div key={from} className="break-inside-avoid"><p className="font-semibold">{from}</p><ul className="mt-1 grid list-disc gap-1 pl-5 marker:text-soft">{list.map((q) => <li key={q}>{q}</li>)}</ul></div>)}</div> : <p className="text-soft">Вопросов нет.</p>}</>}
+      {o.questions && <><H>Вопросы врачу</H>{r.questions.length ? <div className="grid gap-3">{groupQuestions(r).map(([from, list]) => <div key={from} className="break-inside-avoid"><p className="font-semibold">{from}</p><ul className="mt-1 grid list-disc gap-1 pl-5 marker:text-soft">{list.map((q) => <li key={q}>{q}</li>)}</ul></div>)}</div> : <p className="text-soft">Вопросов нет.</p>}</>}
       <p className="mt-6 text-soft">{generatedLine(r)}</p>
     </article>
   );

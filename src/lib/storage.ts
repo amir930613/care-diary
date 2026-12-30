@@ -1,4 +1,7 @@
 import { db } from './db';
+import { deleteAllProfiles } from './profiles';
+
+export { prefs } from './prefs';
 
 export type StorageState = 'persistent' | 'best-effort' | 'unavailable';
 
@@ -17,16 +20,6 @@ export const isStandalone = (): boolean =>
   window.matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && navigator.standalone === true);
 
 export async function wipeEverything(): Promise<void> {
-  await db.delete();
+  await deleteAllProfiles();
   try { localStorage.clear(); } catch { /* storage is blocked */ }
 }
-
-/** Lightweight preferences only; everything else lives in IndexedDB. */
-export const prefs = {
-  get<T>(key: string, fallback: T): T {
-    try { const v = localStorage.getItem(`cd:${key}`); return v === null ? fallback : (JSON.parse(v) as T); } catch { return fallback; }
-  },
-  set(key: string, value: unknown): void {
-    try { localStorage.setItem(`cd:${key}`, JSON.stringify(value)); } catch { /* storage is blocked */ }
-  },
-};

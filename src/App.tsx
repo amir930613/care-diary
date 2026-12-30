@@ -8,8 +8,9 @@ import { applyTheme } from './lib/theme';
 import { BodyMap } from './screens/BodyMap';
 import { InstructionScreen, Sources } from './screens/Instruction';
 import { Inventory } from './screens/Inventory';
-import { Onboarding } from './screens/Onboarding';
+import { Plan } from './screens/Plan';
 import { PrepList, PrepScreen } from './screens/Prep';
+import { ProfileEdit, Profiles, ProfileSetup } from './screens/Profile';
 import { ProductEdit, Products, ProductScreen } from './screens/Products';
 import { ReportScreen } from './screens/Report';
 import { About, Backup, ImportScreen, Install, Reminders, SettingsScreen } from './screens/Settings';
@@ -30,7 +31,7 @@ const JournalEdit = lazy(() => journal().then((m) => ({ default: m.JournalEdit }
 const JournalCharts = lazy(() => journal().then((m) => ({ default: m.JournalCharts })));
 
 const TABS = [
-  { path: '/today', label: 'Сегодня', icon: SunMedium, owns: ['today', 'body', 'instruction', 'verify'] },
+  { path: '/today', label: 'Сегодня', icon: SunMedium, owns: ['today', 'body', 'instruction', 'verify', 'plan', 'profiles', 'profile'] },
   { path: '/products', label: 'Средства', icon: Leaf, owns: ['products', 'product', 'inventory', 'prep', 'sources'] },
   { path: '/calendar', label: 'Календарь', icon: CalendarDays, owns: ['calendar', 'day', 'stats', 'report'] },
   { path: '/journal', label: 'Дневник', icon: BookHeart, owns: ['journal'] },
@@ -45,6 +46,7 @@ const ROUTES: [string, (p: Params, path: string) => ReactNode][] = [
   ['/prep', () => <PrepList />], ['/prep/:id', (p) => <PrepScreen id={p.id ?? ''} />], ['/body', () => <BodyMap />], ['/inventory', () => <Inventory />],
   ['/day/:date', (p) => (isDateKey(p.date) ? <DayScreen date={p.date} /> : <NotFound />)], ['/stats', () => <Stats />], ['/report', () => <ReportScreen />],
   ['/journal/new', (_, path) => <JournalEdit date={query(path).get('date')} />], ['/journal/charts', () => <JournalCharts />], ['/journal/:id', (p) => <JournalEdit id={p.id ?? ''} />],
+  ['/plan', () => <Plan />], ['/profiles', () => <Profiles />], ['/profile', () => <ProfileEdit />],
   ['/reminders', () => <Reminders />], ['/import', () => <ImportScreen />], ['/backup', () => <Backup />], ['/install', () => <Install />], ['/about', () => <About />],
 ];
 const NotFound = () => <div className="pt-safe"><Empty icon={Leaf} title="Такого экрана нет" text="Ссылка устарела или набрана с ошибкой." action={<Button onClick={() => go('/today', true)}>На главную</Button>} /></div>;
@@ -87,7 +89,7 @@ function Shell() {
   }, []);
   if (storage === 'unavailable') return <main className="mx-auto grid min-h-dvh max-w-[480px] place-items-center p-6"><Empty icon={TriangleAlert} title="Хранилище недоступно" text="Браузер не разрешает сохранять данные. Выйдите из частного режима или разрешите хранение данных для этого сайта, затем откройте дневник снова." action={<Button onClick={() => window.location.reload()}>Проверить снова</Button>} /></main>;
   if (!settings || !storage) return <div className="min-h-dvh" aria-busy="true" />;
-  if (!settings.onboarded) return <Onboarding />;
+  if (!settings.onboarded || !settings.profileReady) return <ProfileSetup s={settings} />;
   const head = path.split(/[/?]/)[1] ?? '';
   return (
     <>

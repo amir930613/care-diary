@@ -77,7 +77,7 @@ export function DayScreen({ date }: { date: string }) {
     </>}>
       <p className="px-1 pb-4 text-soft">{fmtWeekday(date)}, {fmtDate(date)}{t.total > 0 && `. Выполнено ${t.done} из ${t.total}`}</p>
       {tasks.length ? <ul className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{tasks.map((x) => <TaskCard key={x.id} task={x} now={now} />)}</ul>
-        : <Card><p className="text-soft">В этот день подтверждённых назначений не было.</p></Card>}
+        : <Card><p className="text-soft">В этот день назначений в схеме не было.</p></Card>}
       {t.unmarked > 0 && <p className="mt-3 px-1 text-sm text-soft">Если приём пропущен, не увеличивайте следующую дозу без указания специалиста.</p>}
       <Section title="Наблюдения" action={<Button small variant="quiet" className="-mr-3" icon={NotebookPen} onClick={() => go(`/journal/new?date=${date}`)}>Добавить</Button>}>
         {entries.length ? <div className="grid gap-3">{entries.map((j) => <Card key={j.id} className="pt-3"><div className="flex items-center justify-between"><h3 className="nums font-semibold">{j.time}</h3><Button small variant="quiet" className="-mr-3" onClick={() => go(`/journal/${j.id}`)}>Изменить</Button></div><Facts rows={journalRows(j)} /><PhotoStrip owner="journal" ownerId={j.id} /></Card>)}</div>
@@ -106,7 +106,7 @@ export function Stats() {
     <Page title="Статистика" fallback="/calendar">
       <Segmented label="Период" value={span} onChange={(v) => { setSpan(v); setOffset(0); }} options={[{ value: '7', label: '7 дней' }, { value: '30', label: '30 дней' }]} />
       <div className="my-2 flex items-center justify-between"><IconButton icon={ChevronLeft} label="Раньше" onClick={() => setOffset(offset + 1)} /><p aria-live="polite" className="font-medium">{fmtDay(from)} – {fmtDay(to)}</p><IconButton icon={ChevronRight} label="Позже" disabled={offset === 0} onClick={() => setOffset(offset - 1)} /></div>
-      {marked === 0 ? <Card className="p-0!"><Empty icon={CalendarDays} title="За период отметок нет" text="Статистика считает только подтверждённые назначения." /></Card> : <>
+      {marked === 0 ? <Card className="p-0!"><Empty icon={CalendarDays} title="За период отметок нет" text="Статистика считает только назначения из схемы." /></Card> : <>
         <Card>
           <p><span className="nums text-2xl font-semibold">{Math.round((t.done / marked) * 100)}%</span> <span className="text-soft">выполнено: {t.done} из {marked}</span></p>
           <div className="mt-4 h-52" aria-hidden><ResponsiveContainer width="100%" height="100%">

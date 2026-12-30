@@ -1,6 +1,7 @@
 import { dataUrlToBlob } from './blobs';
-import { db, type CareDB } from './db';
-import { uid } from './format';
+import { db, getSettings, type CareDB } from './db';
+import { toDateKey, uid } from './format';
+import { isChild } from './person';
 import type { Instruction, Photo, PhotoKind, Product, Section, SourceRecord } from './types';
 
 /** The private file with the handwritten regimen. It is opened locally and never leaves the device. */
@@ -8,6 +9,8 @@ export interface RegimenFile {
   format: 'care-diary-regimen';
   version: 1;
   title: string;
+  /** Whose handwriting this is. Adults get the product cards from a child's file, never its entries. */
+  audience?: 'child';
   products: (Pick<Product, 'id'> & Partial<Pick<Product, 'name' | 'ruName' | 'packagingText' | 'ingredients' | 'notes' | 'manufacturer' | 'seller' | 'brochure' | 'code' | 'order'>>)[];
   sources: SourceRecord[];
   drafts: { id: string; title: string; section: Section; sourceIds: string[]; productIds: string[] }[];
@@ -22,9 +25,15 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const isSeller = (v: unknown): boolean => isObj(v) && ['site', 'url', 'title', 'purpose', 'checkedAt'].every((k) => typeof v[k] === 'string') &&
   /^https:\/\//.test(String(v.url)) && (v.match === 'same' || v.match === 'variant') && ['ingredients', 'remark'].every((k) => v[k] === undefined || typeof v[k] === 'string');
+const PERIOD_SET = new Set<unknown>(['morning', 'afternoon', 'evening']);
+const isPeriods = (v: unknown): boolean => Array.isArray(v) && v.length > 0 && v.every((x) => PERIOD_SET.has(x));
+const isPlan = (v: unknown): boolean => isObj(v) && typeof v.dose === 'string' && v.dose.trim() !== '' && typeof v.route === 'string' && isPeriods(v.periods) &&
+  (v.phases === undefined || (Array.isArray(v.phases) && v.phases.length > 0 && v.phases.every((f) => isObj(f) && isPeriods(f.periods) && Array.isArray(f.days) && f.days.length === 2 && f.days.every((n) => Number.isInteger(n) && Number(n) > 0) && Number(f.days[0]) <= Number(f.days[1])))) &&
+  (v.prep === undefined || (isObj(v.prep) && typeof v.prep.amount === 'string' && typeof v.prep.give === 'string' && strings(v.prep.steps))) &&
+  (v.cautions === undefined || (isObj(v.cautions) && Object.values(v.cautions).every((x) => typeof x === 'string')));
 const isBrochure = (v: unknown): boolean => isObj(v) && typeof v.title === 'string' && typeof v.how === 'string' && (v.match === 'same' || v.match === 'variant') &&
   Array.isArray(v.rows) && v.rows.every((r) => isObj(r) && typeof r.label === 'string' && typeof r.value === 'string') &&
-  (v.note === undefined || typeof v.note === 'string') && (v.warnings === undefined || strings(v.warnings));
+  (v.note === undefined || typeof v.note === 'string') && (v.adultPlan === undefined || isPlan(v.adultPlan)) && (v.warnings === undefined || strings(v.warnings));
 const SECTIONS = ['morning', 'afternoon', 'evening', 'external', 'unresolved'];
 
 export function validateRegimen(v: unknown): RegimenFile {
@@ -49,10 +58,13 @@ export function validateRegimen(v: unknown): RegimenFile {
 }
 
 /**
- * Drafts are always created as «Требует подтверждения», whatever the file says.
+ * Drafts are always created outside the schedule, whatever the file says.
  * Importing again refreshes the transcription but keeps statuses, confirmations and user edits.
  */
-export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<ImportResult> {
+export async function importRegimen(input: RegimenFile, d: CareDB = db): Promise<ImportResult> {
+  const birth = (await getSettings(d)).personBirthDate;
+  const foreign = input.audience === 'child' && birth !== undefined && !isChild(birth, toDateKey(new Date()));
+  const file: RegimenFile = foreign ? { ...input, sources: [], drafts: [] } : input;
   const blobs = file.photos.map((p) => ({ ...p, blob: dataUrlToBlob(p.data) }));
   const now = new Date().toISOString();
   const res: ImportResult = { sources: file.sources.length, drafts: 0, photos: 0, kept: 0, sellers: 0, retired: 0 };

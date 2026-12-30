@@ -2,9 +2,10 @@ export type BodyView = 'front' | 'back';
 export interface Shape { d: string }
 export interface Region { id: string; label: string; views: Partial<Record<BodyView, Shape[]>> }
 
-const ellipse = (cx: number, cy: number, rx: number, ry: number): Shape => ({
-  d: `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0Z`,
-});
+const ellipse = (cx: number, cy: number, rx: number, ry: number): Shape => {
+  const a = rx * 0.5523, b = ry * 0.5523;
+  return { d: `M${cx - rx} ${cy}C${cx - rx} ${cy - b} ${cx - a} ${cy - ry} ${cx} ${cy - ry}C${cx + a} ${cy - ry} ${cx + rx} ${cy - b} ${cx + rx} ${cy}C${cx + rx} ${cy + b} ${cx + a} ${cy + ry} ${cx} ${cy + ry}C${cx - a} ${cy + ry} ${cx - rx} ${cy + b} ${cx - rx} ${cy}Z` };
+};
 const both = (cx: number, cy: number, rx: number, ry: number): Shape[] => [ellipse(cx, cy, rx, ry), ellipse(320 - cx, cy, rx, ry)];
 const S = (d: string): Shape => ({ d });
 

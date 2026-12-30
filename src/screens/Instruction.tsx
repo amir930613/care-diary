@@ -1,9 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Ban, BellRing, CirclePause, FlaskConical, PencilLine, Play, ScrollText, ShieldCheck, Trash2 } from 'lucide-react';
+import { Ban, BellRing, CirclePause, FlaskConical, ListChecks, PencilLine, Play, ScrollText, Trash2 } from 'lucide-react';
 import { setInstructionStatus } from '../lib/actions';
 import { db } from '../lib/db';
 import { fmtDateTime, isTimeKey } from '../lib/format';
-import { PERIOD_LABEL, SECTION_LABEL, sourceLabel, STATUS_LABEL } from '../lib/labels';
+import { basisLabel, PERIOD_LABEL, SECTION_LABEL, sourceLabel, STATUS_LABEL } from '../lib/labels';
 import { regionLabel } from '../lib/regions';
 import { confirmedRows } from '../lib/report';
 import { go } from '../lib/router';
@@ -43,7 +43,7 @@ export function InstructionScreen({ id }: { id: string }) {
     try { await setInstructionStatus(id, status); toast(STATUS_LABEL[status]); } catch (e) { fail(e); }
   };
   const remove = async () => {
-    if (!(await ask({ title: 'Удалить черновик?', text: 'Он ещё не был подтверждён и в историю не попадёт.', confirm: 'Удалить', danger: true }))) return;
+    if (!(await ask({ title: 'Удалить черновик?', text: 'Он ещё не в схеме и в историю не попадёт.', confirm: 'Удалить', danger: true }))) return;
     await db.instructions.delete(id); window.history.back();
   };
   return (
@@ -51,32 +51,33 @@ export function InstructionScreen({ id }: { id: string }) {
       <div className="px-1 pb-3"><StatusBadge status={ins.status} /></div>
       {ins.status === 'needs' ? (
         <Card>
-          <h2 className="font-semibold">Не является назначением</h2>
-          <p className="mt-1 text-soft">Обсудите запись со специалистом, затем внесите его точные указания. Только после этого появятся задачи и напоминания.</p>
-          <Button className="mt-4 w-full" icon={ShieldCheck} onClick={() => go(`/verify/${id}`)}>Внести подтверждение</Button>
+          <h2 className="font-semibold">Пока не в схеме</h2>
+          <p className="mt-1 text-soft">Это запись, а не назначение врача. Задачи и напоминания появятся, когда вы добавите средство в схему.</p>
+          <Button className="mt-4 w-full" icon={ListChecks} onClick={() => go('/plan')}>Открыть схему</Button>
+          <Button className="mt-2 w-full" variant="quiet" icon={PencilLine} onClick={() => go(`/verify/${id}`)}>Заполнить подробно</Button>
           {!sources.length && !history.length && <Button className="mt-2 w-full" variant="quiet" icon={Trash2} onClick={() => void remove()}>Удалить черновик</Button>}
         </Card>
       ) : c && (
         <>
           <Card className="py-2"><Facts rows={confirmedRows(c, products)} /></Card>
-          <p className="mt-2 px-1 text-sm text-soft">Внесено вами со слов специалиста. Приложение не проверяет медицинскую достоверность.</p>
+          <p className="mt-2 px-1 text-sm text-soft">{basisLabel(c.basis)}. Приложение не проверяет медицинскую достоверность.</p>
           <div className="mt-4 grid grid-cols-2 gap-2">
             {c.preparation && ins.status === 'confirmed' && <Button small className="col-span-2" icon={FlaskConical} onClick={() => go(`/prep/${id}`)}>Подготовка средства</Button>}
             <Button small variant="secondary" icon={PencilLine} onClick={() => go(`/verify/${id}`)}>Изменить</Button>
             {ins.status === 'confirmed'
               ? <Button small variant="secondary" icon={CirclePause} onClick={() => void change('paused', 'Приостановить назначение?', 'Задачи и напоминания исчезнут, история сохранится.')}>Приостановить</Button>
-              : <Button small variant="secondary" icon={Play} onClick={() => void change('confirmed', 'Возобновить назначение?', 'Убедитесь, что указания специалиста не изменились.')}>Возобновить</Button>}
+              : <Button small variant="secondary" icon={Play} onClick={() => void change('confirmed', 'Возобновить назначение?', 'Убедитесь, что указания не изменились.')}>Возобновить</Button>}
             {ins.status !== 'cancelled' && <Button small variant="quiet" className="col-span-2 text-red!" icon={Ban} onClick={() => void change('cancelled', 'Отменить назначение?', 'Задачи исчезнут, история сохранится. Если назначение дал врач, сначала посоветуйтесь с ним.')}>Отменить назначение</Button>}
           </div>
           {ins.status === 'confirmed' && <Reminders ins={ins} />}
         </>
       )}
       {ins.status === 'needs' && clarify.length > 0 && (
-        <Section title="Что уточнить у специалиста"><Card><ol className="grid list-decimal gap-2.5 pl-5 marker:text-soft">{clarify.map((q) => <li key={q} className="pl-1">{q}</li>)}</ol></Card></Section>
+        <Section title="Что уточнить у врача"><Card><ol className="grid list-decimal gap-2.5 pl-5 marker:text-soft">{clarify.map((q) => <li key={q} className="pl-1">{q}</li>)}</ol></Card></Section>
       )}
       {sources.length > 0 && <Section title={sources.some((s) => s.origin) ? 'Исходные записи' : 'Исходная рукописная запись'}><div className="grid gap-3">{sources.map((s) => <SourceCard key={s.id} s={s} all={all} />)}</div></Section>}
       {history.length > 0 && (
-        <Section title="История статуса"><List>{history.map((v) => <div key={v.id} className="px-4 py-3"><p className="font-medium">{STATUS_LABEL[v.status]}</p><p className="text-sm text-soft">{fmtDateTime(v.at)}</p>{v.confirmed && <p className="text-sm text-soft">{v.confirmed.dose}, {v.confirmed.route}. {v.confirmed.clinician}</p>}</div>)}</List></Section>
+        <Section title="История статуса"><List>{history.map((v) => <div key={v.id} className="px-4 py-3"><p className="font-medium">{STATUS_LABEL[v.status]}</p><p className="text-sm text-soft">{fmtDateTime(v.at)}</p>{v.confirmed && <p className="text-sm text-soft">{v.confirmed.dose}, {v.confirmed.route}. {v.confirmed.clinician || basisLabel(v.confirmed.basis)}</p>}</div>)}</List></Section>
       )}
     </Page>
   );
@@ -106,7 +107,7 @@ export function Sources() {
   return (
     <Page title="Рукописная схема" fallback="/products">
       {all.length === 0 ? <Empty icon={ScrollText} title="Схема не загружена" text="Откройте личный файл схемы на этом устройстве." action={<Button onClick={() => go('/import')}>Открыть файл схемы</Button>} /> : <>
-        <Notice icon={ScrollText}>Расшифровка записи от руки. Это не медицинское назначение. Она хранится отдельно и не меняется, когда вы вносите подтверждение.</Notice>
+        <Notice icon={ScrollText}>Расшифровка записи от руки. Это не медицинское назначение. Она хранится отдельно и не меняется, когда вы составляете схему.</Notice>
         <Section title="Фото оригинала"><Card className="grid gap-4"><p className="text-sm text-soft">Добавьте фотографию рукописи, чтобы сверять с ней неразборчивые места.</p><PhotoStrip owner="source" ownerId="original" size="h-28 w-20" /><PhotoAdder owner="source" ownerId="original" /></Card></Section>
         {(['morning', 'afternoon', 'evening', 'external', 'unresolved', 'verbal'] as const).map((sec) => {
           const rows = all.filter((s) => (s.origin ?? s.section) === sec);

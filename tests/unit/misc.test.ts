@@ -45,7 +45,7 @@ test('report separates the transcription from the confirmed regimen', async () =
   expect(reportTasks(r)).toEqual([]);
   const csv = reportCsv(r);
   expect(csv).toContain('Рукописная запись (исходная)');
-  expect(csv).toContain('Назначение со слов специалиста');
+  expect(csv).toContain('Назначение со слов врача');
 });
 test('every body region has a shape', () => {
   expect(new Set(REGIONS.map((r) => r.id)).size).toBe(REGIONS.length);

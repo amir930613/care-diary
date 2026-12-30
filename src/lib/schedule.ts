@@ -46,6 +46,14 @@ export function isScheduledOn(c: Confirmed, date: DateKey): boolean {
   return !c.weekdays.length || c.weekdays.includes(fromDateKey(date).getDay());
 }
 
+/** The regimen as it is on one day: phases may change the dose and the times. */
+export function onDate(c: Confirmed, date: DateKey): Confirmed | undefined {
+  if (!isScheduledOn(c, date)) return undefined;
+  if (!c.phases) return c;
+  const f = c.phases.find((x) => x.from <= date && date <= x.to);
+  return f && { ...c, dose: f.dose ?? c.dose, slots: c.slots.filter((s) => f.slots.includes(s.id)) };
+}
+
 export function buildDay(date: DateKey, data: RegimenData, logs: TaskLog[], now: Date): Task[] {
   const today = toDateKey(now);
   const byId = new Map(logs.filter((l) => l.date === date).map((l) => [l.id, l]));
@@ -53,9 +61,9 @@ export function buildDay(date: DateKey, data: RegimenData, logs: TaskLog[], now:
 
   for (const ins of data.instructions) {
     const eff = effectiveOn(ins, data.versions, date, today);
-    const c = eff.confirmed;
+    const c = eff.confirmed && onDate(eff.confirmed, date);
     // The only gate into the actionable schedule.
-    if (eff.status !== 'confirmed' || !c || !isScheduledOn(c, date)) continue;
+    if (eff.status !== 'confirmed' || !c) continue;
     for (const slot of c.slots) {
       const id = taskId(date, ins.id, slot.id);
       const log = byId.get(id);

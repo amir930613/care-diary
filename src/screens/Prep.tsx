@@ -33,7 +33,7 @@ export function PrepScreen({ id }: { id: string }) {
   if (ins === undefined || !products || !runs) return <div aria-busy="true" className="min-h-dvh" />;
   const p = ins?.confirmed?.preparation;
   if (!ins || ins.status !== 'confirmed' || !p) {
-    return <Page title={TITLE} fallback="/prep"><Empty icon={FlaskConical} title="Подготовка недоступна" text="Специалист ещё не подтвердил количество и порядок приготовления." action={ins && <Button variant="secondary" onClick={() => go(`/instruction/${id}`)}>Открыть запись</Button>} /></Page>;
+    return <Page title={TITLE} fallback="/prep"><Empty icon={FlaskConical} title="Подготовка недоступна" text="В схеме ещё нет количества и порядка приготовления." action={ins && <Button variant="secondary" onClick={() => go(`/instruction/${id}`)}>Открыть запись</Button>} /></Page>;
   }
   const finish = async () => {
     try { await db.prepRuns.add({ id: uid(), instructionId: id, at: new Date().toISOString(), title: ins.title }); setSteps([]); toast('Подготовка отмечена'); window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { fail(e); }

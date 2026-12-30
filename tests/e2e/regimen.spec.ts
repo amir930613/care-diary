@@ -5,14 +5,14 @@ test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e; }); });
 
 test('onboarding, import and pending records', async ({ page }) => {
   await onboard(page);
-  await expect(page.getByText('Подтверждённых назначений нет')).toBeVisible();
+  await expect(page.getByText('На сегодня назначений нет')).toBeVisible();
   await expect(page.getByTestId('task')).toHaveCount(0);
   await open(page, '/prep/i4');
   await expect(page.getByText('Подготовка недоступна')).toBeVisible();
   await open(page, '/body');
-  await expect(page.getByText('Подтверждённых областей пока нет')).toBeVisible();
-  await expect(page.locator('[data-region][aria-label*="есть подтверждённое"]')).toHaveCount(0);
-  await expect(page.getByText('Упомянуто, но не подтверждено')).toBeVisible();
+  await expect(page.getByText('Областей из схемы пока нет')).toBeVisible();
+  await expect(page.locator('[data-region][aria-label*="есть в схеме"]')).toHaveCount(0);
+  await expect(page.getByText('Упомянуто, но не в схеме')).toBeVisible();
 });
 
 test('wrong import file shows an error', async ({ page }) => {
@@ -29,7 +29,7 @@ test('wrong import file shows an error', async ({ page }) => {
 test('confirmation requires every field and keeps a draft', async ({ page }) => {
   await onboard(page);
   await open(page, '/verify/i1');
-  await page.getByRole('button', { name: 'Подтвердить и добавить в расписание' }).click();
+  await page.getByRole('button', { name: 'Добавить в схему' }).click();
   await expect(page.getByRole('alert').first()).toContainText('Не хватает данных');
   await expect(page.getByLabel('Точная доза')).toHaveValue('');
   await page.getByLabel('Точная доза').fill('черновик');
@@ -127,8 +127,8 @@ test('body map shows confirmed regions and records an application', async ({ pag
   await onboard(page);
   await confirmInstruction(page, 'i5', { regions: ['Шея'] });
   await open(page, '/body');
-  await expect(page.locator('[data-region=neck]')).toHaveAttribute('aria-label', /есть подтверждённое/);
-  await expect(page.locator('[data-region=shoulders]')).not.toHaveAttribute('aria-label', /есть подтверждённое/);
+  await expect(page.locator('[data-region=neck]')).toHaveAttribute('aria-label', /есть в схеме/);
+  await expect(page.locator('[data-region=shoulders]')).not.toHaveAttribute('aria-label', /есть в схеме/);
   await page.getByRole('button', { name: 'Приблизить' }).click();
   await page.getByRole('button', { name: 'Сбросить масштаб' }).click();
   await page.locator('[data-region=neck] path').click();
@@ -137,7 +137,7 @@ test('body map shows confirmed regions and records an application', async ({ pag
   await expect(page.getByRole('button', { name: /Наружное\. Выполнено/ })).toBeVisible();
   await page.getByRole('radio', { name: 'Сзади' }).click();
   await page.locator('[data-region=spine] path').click();
-  await expect(page.getByText('Подтверждённых назначений для этой области нет.')).toBeVisible();
+  await expect(page.getByText('В схеме нет назначений для этой области.')).toBeVisible();
 });
 
 test('pausing and cancelling removes tasks but keeps history', async ({ page }) => {

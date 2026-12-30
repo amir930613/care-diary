@@ -10,7 +10,7 @@ const add = (s) => { if (typeof s === 'string' && s.trim().length >= 12) FORBIDD
 if (existsSync('private')) for (const f of readdirSync('private').filter((n) => n.endsWith('.json'))) {
   const j = JSON.parse(readFileSync(join('private', f), 'utf8'));
   for (const s of j.sources ?? []) { add(s.transcription); add(s.transcriptionNote); s.clarify?.forEach(add); }
-  for (const p of j.products ?? []) { add(p.packagingText); add(p.seller?.purpose); add(p.seller?.ingredients); add(p.seller?.remark); add(p.brochure?.how); add(p.brochure?.note); p.brochure?.warnings?.forEach(add); p.brochure?.rows.forEach((r) => add(r.value)); }
+  for (const p of j.products ?? []) { add(p.packagingText); add(p.seller?.purpose); add(p.seller?.ingredients); add(p.seller?.remark); add(p.brochure?.how); add(p.brochure?.note); p.brochure?.warnings?.forEach(add); p.brochure?.rows.forEach((r) => add(r.value)); const a = p.brochure?.adultPlan; add(a?.note); Object.values(a?.cautions ?? {}).forEach(add); a?.prep?.steps.forEach(add); a?.phases?.forEach((f) => add(f.dose)); }
 }
 const problems = [];
 for (const f of files) {

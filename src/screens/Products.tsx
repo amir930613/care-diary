@@ -5,8 +5,9 @@ import { createInstruction } from '../lib/actions';
 import { db } from '../lib/db';
 import { fmtDate, fmtFrequency, fmtShort, fmtTime, isDateKey, toDateKey } from '../lib/format';
 import { stockIssues } from '../lib/inventory';
-import { CLARIFY, sourceLabel, UNKNOWN } from '../lib/labels';
+import { CLARIFY, sourceLabel, UNKNOWN, basisLabel } from '../lib/labels';
 import { TASK_STATE_LABEL } from '../lib/report';
+import { needsDoctor } from '../lib/person';
 import { go } from '../lib/router';
 import type { Instruction, InstructionStatus, Product, Stock } from '../lib/types';
 import { useFeedback } from '../ui/feedback';
@@ -20,7 +21,7 @@ function productStatus(p: Product, ins: Instruction[]): InstructionStatus | 'non
   return (['confirmed', 'needs', 'paused', 'cancelled'] as const).find((s) => own.includes(s)) ?? 'none';
 }
 const DOT: Record<InstructionStatus | 'none', [string, string]> = {
-  confirmed: ['bg-green', 'Подтверждено'], needs: ['bg-clay', 'Требует подтверждения'], paused: ['bg-faint', 'Приостановлено'], cancelled: ['bg-faint', 'Отменено'], none: ['bg-line', 'Схема не указана'],
+  confirmed: ['bg-green', 'В схеме'], needs: ['bg-clay', 'Не в схеме'], paused: ['bg-faint', 'Приостановлено'], cancelled: ['bg-faint', 'Отменено'], none: ['bg-line', 'Не в схеме'],
 };
 
 export function Products() {
@@ -95,29 +96,29 @@ export function ProductScreen({ id }: { id: string }) {
 
       {p.brochure && <Section title="Как принимать по брошюре"><Card>
         {p.brochure.match === 'variant' && <div className="mb-3"><Notice>В брошюре похожее средство. Название на вашей упаковке другое, состав может отличаться.</Notice></div>}
-        {p.brochure.warnings?.map((w) => <div key={w} className="mb-3"><Notice>{w}</Notice></div>)}
+        {needsDoctor(reg.settings, toDateKey(new Date())) && p.brochure.warnings?.map((w) => <div key={w} className="mb-3"><Notice>{w}</Notice></div>)}
         <p>{p.brochure.how}</p>
         <div className="mt-2"><Facts rows={p.brochure.rows.map((r) => [r.label, r.value])} /></div>
         {p.brochure.note && <p className="mt-4 text-sm text-soft">{p.brochure.note}</p>}
-        <p className="mt-4 text-sm text-clay">Это указания продавца, а не назначение. Задач и напоминаний они не создают.</p>
+        <p className="mt-4 text-sm text-clay">Это рекомендации продавца, а не назначение врача.</p>
         <p className="mt-2 text-sm text-soft">Источник: {p.brochure.title}</p>
       </Card></Section>}
 
-      <Section title="Подтверждено специалистом"><Card className="py-2"><Facts rows={[
-        ['Доза', join((i) => i.confirmed?.dose)], ['Частота', join((i) => i.confirmed && fmtFrequency(i.confirmed.slots.length, i.confirmed.weekdays))],
+      <Section title="В вашей схеме"><Card className="py-2"><Facts rows={[
+        ['Основание', active.length ? [...new Set(active.map((i) => basisLabel(i.confirmed?.basis)))].join('\n') : CLARIFY], ['Доза', join((i) => i.confirmed?.dose)], ['Частота', join((i) => i.confirmed && fmtFrequency(i.confirmed.slots.length, i.confirmed.weekdays))],
         ['Способ применения', join((i) => i.confirmed?.route)],
         ['Приготовление', active.length ? join((i) => i.confirmed?.preparation?.steps.join('. ')) === CLARIFY ? UNKNOWN : join((i) => i.confirmed?.preparation?.steps.join('. ')) : join(() => undefined)],
       ]} /></Card>
         <List className="mt-3">
           {own.map((i) => <Row key={i.id} title={i.title} sub={<span className="mt-1 inline-block"><StatusBadge status={i.status} /></span>} to={`/instruction/${i.id}`} />)}
-          <Row icon={Plus} title="Добавить назначение" sub="Со слов специалиста" onClick={() => void createInstruction(p).then((n) => go(`/verify/${n}`)).catch(fail)} />
+          <Row icon={Plus} title="Добавить назначение" sub="Дозу и время внесёте сами" onClick={() => void createInstruction(p).then((n) => go(`/verify/${n}`)).catch(fail)} />
         </List>
       </Section>
 
       {sources.length > 0 && (
-        <Section title={sources.some((x) => x.origin) ? 'Записано до подтверждения' : 'Из рукописной записи'}><Card className="grid gap-4">
+        <Section title={sources.some((x) => x.origin) ? 'Исходные записи' : 'Из рукописной записи'}><Card className="grid gap-4">
           {sources.map((x) => <blockquote key={x.id}><p className="text-sm text-soft">{sourceLabel(x)}</p><p className="mt-0.5">{x.transcription ? `«${x.transcription}»` : x.transcriptionNote}</p></blockquote>)}
-          <p className="text-sm text-clay">Это не назначение. Нужно подтверждение специалиста.</p>
+          <p className="text-sm text-clay">Это запись, а не назначение врача.</p>
         </Card></Section>
       )}
 

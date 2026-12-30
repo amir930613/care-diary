@@ -33,12 +33,30 @@ export interface SellerInfo {
 }
 
 /** Directions printed in the seller's brochure. Shown for comparison only: they never create a task. */
+export type HealthFlag = 'pregnancy' | 'lactation' | 'kidney' | 'thyroid' | 'thinners' | 'meds' | 'bee' | 'chronic';
+
+/** The brochure's directions for adults in a form that can become a schedule. There is no such form for children. */
+export interface BrochurePlan {
+  dose: string;
+  route: string;
+  periods: Period[];
+  /** Days are counted from the start, the first day is 1. */
+  phases?: { days: [number, number]; periods: Period[]; dose?: string }[];
+  prep?: { amount: string; water?: string; temperature?: string; steps: string[]; give: string };
+  note?: string;
+  /** Reasons not to preselect the product when the person has this condition. */
+  cautions?: Partial<Record<HealthFlag, string>>;
+  /** Oldest age, in years, that these directions are for. */
+  maxAge?: number;
+}
+
 export interface BrochureInfo {
   title: string;
   match: 'same' | 'variant';
   how: string;
   rows: SourceField[];
   note?: string;
+  adultPlan?: BrochurePlan;
   /** Safety remarks that the brochure itself leaves out. */
   warnings?: string[];
 }
@@ -124,6 +142,10 @@ export interface Confirmed {
   clinician: string;
   comments?: string;
   followUp?: { afterInstructionId: string; minutes: number };
+  /** Days with their own dose or times. Outside them there are no tasks. */
+  phases?: { from: DateKey; to: DateKey; slots: string[]; dose?: string }[];
+  /** Who stands behind the entry. Missing = a clinician, as in every version before profiles. */
+  basis?: 'clinician' | 'brochure' | 'own';
 }
 
 export interface Instruction {
@@ -213,6 +235,9 @@ export interface Settings {
   stockReminders: boolean;
   personName?: string;
   personBirthDate?: DateKey;
+  /** The profile form has been filled in. */
+  profileReady?: boolean;
+  person?: { sex?: 'female' | 'male'; weightKg?: number; allergies?: string; conditions?: string; health?: HealthFlag[] };
 }
 
 export interface BackupMeta { id: string; at: ISO; kind: 'export' | 'restore'; encrypted: boolean; records: number }

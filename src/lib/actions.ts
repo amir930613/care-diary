@@ -1,6 +1,7 @@
-import { db, type CareDB } from './db';
+import { db, getSettings, type CareDB } from './db';
 import { fmtDateTime, toDateKey, uid } from './format';
 import { STATUS_LABEL } from './labels';
+import { needsDoctor } from './person';
 import type { Task } from './schedule';
 import type { Confirmed, Instruction, InstructionStatus, ISO, LogStatus, Product, TaskLog, TimeKey } from './types';
 
@@ -60,17 +61,19 @@ export function validateConfirmed(c: Partial<Confirmed>, products: Product[]): P
     out.push({ field: 'productIds', message: 'Сначала уточните название средства в его карточке.' });
   }
   need('identity', 'Укажите точное название по упаковке.');
-  need('dose', 'Укажите дозу, подтверждённую специалистом.');
+  need('dose', 'Укажите дозу.');
   need('route', 'Укажите способ применения.');
-  need('ageSuitability', 'Укажите, что специалист сказал о возрасте.');
-  need('clinician', 'Укажите имя специалиста или документ.');
-  need('confirmedAt', 'Укажите дату подтверждения.');
+  if (!c.basis || c.basis === 'clinician') {
+    need('ageSuitability', 'Укажите, что врач сказал о возрасте.');
+    need('clinician', 'Укажите имя врача или документ.');
+  }
+  need('confirmedAt', 'Укажите дату.');
   need('startDate', 'Укажите дату начала.');
   if (!c.slots?.length) out.push({ field: 'slots', message: 'Добавьте хотя бы одно время.' });
   if (c.endDate && c.startDate && c.endDate < c.startDate) out.push({ field: 'endDate', message: 'Дата окончания раньше даты начала.' });
   if (c.external && !c.regions?.length) out.push({ field: 'regions', message: 'Выберите область нанесения.' });
-  if (c.followUp && (!c.followUp.afterInstructionId || !(c.followUp.minutes > 0))) out.push({ field: 'followUp', message: 'Укажите средство и подтверждённый интервал или выключите отсчёт.' });
-  if (c.confirmedAt && c.confirmedAt > toDateKey(new Date())) out.push({ field: 'confirmedAt', message: 'Дата подтверждения ещё не наступила.' });
+  if (c.followUp && (!c.followUp.afterInstructionId || !(c.followUp.minutes > 0))) out.push({ field: 'followUp', message: 'Укажите средство и интервал или выключите отсчёт.' });
+  if (c.confirmedAt && c.confirmedAt > toDateKey(new Date())) out.push({ field: 'confirmedAt', message: 'Эта дата ещё не наступила.' });
   if (c.preparation) {
     const p = c.preparation;
     if (c.productIds?.some((id) => !p.amounts.find((a) => a.productId === id)?.amount.trim())) {
@@ -85,11 +88,12 @@ export function validateConfirmed(c: Partial<Confirmed>, products: Product[]): P
 export async function setInstructionStatus(
   id: string, status: InstructionStatus, confirmed?: Confirmed, d: CareDB = db,
 ): Promise<void> {
-  await d.transaction('rw', d.instructions, d.versions, d.products, async () => {
+  await d.transaction('rw', d.instructions, d.versions, d.products, d.settings, async () => {
     const ins = await d.instructions.get(id);
     if (!ins) throw new Error('Назначение не найдено.');
     const data = confirmed ?? ins.confirmed;
     if (status === 'confirmed') {
+      if (data?.basis && data.basis !== 'clinician' && needsDoctor(await getSettings(d), toDateKey(new Date()))) throw new Error('Для этого профиля нужны указания врача.');
       const problems = validateConfirmed(data ?? {}, await d.products.toArray());
       if (problems.length) throw new Error(problems[0]?.message ?? STATUS_LABEL.needs);
     }

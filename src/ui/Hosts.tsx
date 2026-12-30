@@ -3,7 +3,7 @@ import { BellRing, Check, Clock3, RefreshCw, Timer as TimerIcon, X } from 'lucid
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { db } from '../lib/db';
+import { activeProfile, db } from '../lib/db';
 import { fmtCountdown, toDateKey } from '../lib/format';
 import { chime, dueReminders, FOREVER, notify, unlockAudio, type Acks } from '../lib/reminders';
 import { prefs } from '../lib/storage';
@@ -12,6 +12,7 @@ import { useDay, useNow, useRegimen } from './hooks';
 import { Button, IconButton } from './kit';
 import { useTaskActions } from './TaskCard';
 
+const ACKS = activeProfile === 'main' ? 'acks' : `acks:${activeProfile}`;
 const slide = { initial: { y: -24, opacity: 0 }, animate: { y: 0, opacity: 1 }, exit: { y: -16, opacity: 0 }, transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const } };
 
 /** In-app reminders. They work only while the app is open: a server-less web app cannot promise more. */
@@ -21,9 +22,9 @@ export function ReminderHost() {
   const reg = useRegimen();
   const tasks = useDay(today, now);
   const { mark } = useTaskActions();
-  const [acks, setAcks] = useState<Acks>(() => Object.fromEntries(Object.entries(prefs.get<Acks>('acks', {})).filter(([k]) => k.startsWith(today))));
+  const [acks, setAcks] = useState<Acks>(() => Object.fromEntries(Object.entries(prefs.get<Acks>(ACKS, {})).filter(([k]) => k.startsWith(today))));
   const fired = useRef(new Set<string>());
-  useEffect(() => { prefs.set('acks', acks); }, [acks]);
+  useEffect(() => { prefs.set(ACKS, acks); }, [acks]);
   useEffect(() => { window.addEventListener('pointerdown', unlockAudio, { once: true }); return () => window.removeEventListener('pointerdown', unlockAudio); }, []);
 
   const due = reg && tasks ? dueReminders(tasks, reg.instructions, reg.settings, acks, now) : [];
@@ -83,7 +84,7 @@ function TimerRow({ timer }: { timer: Timer }) {
       if (!mine) return;
       const s = await db.settings.get('main');
       if (s?.soundEnabled) chime();
-      void notify('Следующее подтверждённое назначение', `timer-${timer.id}`);
+      void notify('Следующее назначение из схемы', `timer-${timer.id}`);
     })();
   }, [over, timer.fired, timer.id]);
   const k = Math.min(1, Math.max(0, (now - timer.startedAt) / (timer.endsAt - timer.startedAt)));

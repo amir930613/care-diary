@@ -2,7 +2,7 @@
 
 A private, offline-first care diary (PWA) in Russian. React, TypeScript (strict), Vite, Tailwind CSS, Dexie/IndexedDB, Motion, Recharts, pdfmake. No server, accounts, analytics or external requests.
 
-The app is a diary. It gives no diagnosis, dose calculation or product advice. Entries copied from handwriting stay «Требует подтверждения» and cannot create tasks, reminders, timers or highlighted body regions until the user records what a clinician confirmed. The app does not verify that confirmation.
+The app is a diary with separate profiles for adults and children. It gives no diagnosis and calculates no dose. An adult can accept an editable plan taken from the seller's brochure; it is always labelled as the seller's advice. For children, in pregnancy and while breastfeeding only a doctor's instructions, typed in by the user, can become tasks (`needsDoctor` in `src/lib/person.ts`, enforced in `setInstructionStatus`). Handwriting never creates tasks.
 
 ## Run
 
@@ -32,13 +32,16 @@ Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Installation for users, in
 | `src/lib/db.ts` | Dexie schema, seed, settings, migration rules |
 | `src/lib/schedule.ts` | Builds a day from confirmed instructions; the only gate to actionable tasks |
 | `src/lib/actions.ts` | Status changes, confirmation rules, task records with edit history |
+| `src/lib/profiles.ts`, `person.ts` | One database per profile, age rules, copying of product cards |
+| `src/lib/plan.ts` | Whole schedule accepted at once: brochure plan or doctor's list |
+| `src/lib/body.ts` | Moves the body drawing to infant and child proportions |
 | `src/lib/regimen.ts` | Validation and import of the private file |
 | `src/lib/backup.ts`, `crypto.ts` | Backup, restoration, file migrations, AES-256-GCM with PBKDF2 |
 | `src/lib/report.ts`, `pdf.ts` | Report data, CSV, PDF with embedded Golos Text |
 | `src/lib/reminders.ts`, `timer.ts`, `ics.ts` | In-app reminders, timers, calendar file |
 | `src/screens/`, `src/ui/` | Screens and shared components |
 
-Three kinds of records are kept apart: `sources` (transcription, never edited by the app), `instructions` (current clinician-confirmed regimen) and `versions` (append-only history, so past days keep the regimen that was in force then).
+Three kinds of records are kept apart: `sources` (transcription, never edited by the app), `instructions` (current regimen with its basis) and `versions` (append-only history, so past days keep the regimen that was in force then).
 
 ### Changing the data model
 
