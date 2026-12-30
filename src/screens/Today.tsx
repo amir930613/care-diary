@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronDown, FileInput, HeartPulse, Hourglass, ListChecks, NotebookPen, PackageOpen, PersonStanding } from 'lucide-react';
+import { ChevronDown, HeartPulse, Hourglass, ListChecks, NotebookPen, PackageOpen, PersonStanding } from 'lucide-react';
 import { useState } from 'react';
 import { db } from '../lib/db';
 import { countOf, fmtDay, fmtWeekday, toDateKey } from '../lib/format';
@@ -23,9 +23,8 @@ export function Today() {
   const reg = useRegimen();
   const products = useProducts();
   const entries = useLiveQuery(() => db.journal.where('date').equals(today).count(), [today]);
-  const sources = useLiveQuery(() => db.sources.count());
   const [view, setView] = useState<'sections' | 'time'>(() => prefs.get('todayView', 'sections'));
-  if (!tasks || !reg || !products || sources === undefined) return <div aria-busy="true" className="min-h-dvh" />;
+  if (!tasks || !reg || !products) return <div aria-busy="true" className="min-h-dvh" />;
 
   const t = totals(tasks);
   const next = nextTask(tasks);
@@ -63,10 +62,8 @@ export function Today() {
       )}
       {t.total > 0 && !next && <p className="mt-3 rounded-card bg-mist px-5 py-4 font-medium text-green">Все записи на сегодня отмечены.</p>}
 
-      {offer ? (
+      {offer && (
         <Card className="mt-3"><h2 className="font-semibold">Составьте схему</h2><p className="mt-1 mb-4 text-soft">{doctor ? 'Отметьте всё, что разрешил врач. Это один экран на весь список.' : 'Готовая схема по рекомендациям продавца. Её можно изменить перед началом.'}</p><Button icon={ListChecks} className="w-full" onClick={() => go('/plan')}>Открыть схему</Button></Card>
-      ) : sources === 0 && reg.instructions.length === 0 && (
-        <Card className="mt-3"><h2 className="font-semibold">Добавьте средства</h2><p className="mt-1 mb-4 text-soft">Откройте файл со средствами и схемой на этом устройстве. Он никуда не отправляется.</p><Button icon={FileInput} className="w-full" onClick={() => go('/import')}>Открыть файл схемы</Button></Card>
       )}
 
       {t.total > 0 && (

@@ -1,8 +1,8 @@
 import type { Product } from './types';
 
 /**
- * Product identities only. The regimen, packaging photographs and transcriptions are
- * private and are never compiled into the bundle: they arrive through the local import file.
+ * Product identities only. Descriptions and package pictures are added by builtin.ts.
+ * The handwritten regimen is private and is never compiled into the bundle.
  */
 type Seed = Pick<Product, 'id' | 'code' | 'name' | 'ruName' | 'identity'> & Partial<Product>;
 

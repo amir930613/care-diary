@@ -12,7 +12,7 @@ export const confirmed = (p: Partial<Confirmed> = {}): Confirmed => ({
 });
 export const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 export const regimen = (): RegimenFile => ({
-  format: 'care-diary-regimen', version: 1, title: 'Тест', products: [{ id: 'shield', packagingText: 'TEST' }, { id: 'unknown12', name: 'Неясно' }],
+  format: 'care-diary-regimen', version: 1, title: 'Тест', products: [{ id: 'shield', packagingText: 'TEST' }, { id: 'unknown12', code: '12', name: 'Неясно', ruName: 'Требует уточнения', order: 12, identity: 'unresolved' }],
   sources: [
     { id: 's1', order: 1, title: 'A', section: 'morning', productIds: ['shield'], transcription: 'исходный текст', fields: [], clarify: ['Вопрос?'], regions: [] },
     { id: 's2', order: 2, title: 'B', section: 'external', productIds: ['unknown12'], fields: [], clarify: [], regions: ['spine'] },

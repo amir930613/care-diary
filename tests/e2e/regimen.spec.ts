@@ -177,9 +177,10 @@ test('product photos can be added, promoted and removed', async ({ page }) => {
   await onboard(page, false);
   await open(page, '/product/boswellia');
   await expect(page.getByText('Saffron — шафран')).toBeVisible();
+  await open(page, '/product/stimullife');
   await expect(page.getByText('Фотографии упаковки пока нет')).toBeVisible();
   await page.getByLabel('Выбрать фото').setInputFiles(pngFile);
-  await expect(page.getByRole('img', { name: 'Упаковка TREASURE BOSWELLIA' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Упаковка STIMULLIFE' })).toBeVisible();
   await page.getByRole('button', { name: 'Состав' }).click();
   await page.getByLabel('Выбрать фото').setInputFiles(pngFile);
   await page.getByRole('button', { name: 'Открыть фото: Состав' }).click();

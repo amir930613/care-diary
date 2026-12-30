@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronDown, FileInput, ListChecks, Plus, ShieldAlert } from 'lucide-react';
+import { ChevronDown, ListChecks, Plus, ShieldAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { db } from '../lib/db';
 import { fmtShort, isDateKey, shiftDate, toDateKey } from '../lib/format';
@@ -77,7 +77,7 @@ function AdultPlan({ settings, products, today, instructions }: Props) {
 
   if (!offers.length) {
     return taken.size ? <Notice tone="mist" icon={ListChecks}>Все предложенные средства уже в схеме.</Notice>
-      : <Empty icon={ListChecks} title="Рекомендаций пока нет" text="Они появятся после загрузки файла со средствами. Любое средство можно добавить и вручную из его карточки." action={<Button icon={FileInput} onClick={() => go('/import')}>Открыть файл</Button>} />;
+      : <Empty icon={ListChecks} title="Рекомендаций пока нет" text="Любое средство можно добавить вручную из его карточки." action={<Button onClick={() => go('/products')}>Открыть средства</Button>} />;
   }
   const accept = async () => {
     setTried(true);

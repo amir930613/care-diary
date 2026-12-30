@@ -38,7 +38,7 @@ export function SettingsScreen() {
       <Section title="Общее время"><Card><div className="grid gap-3 min-[420px]:grid-cols-3">{PERIODS.map((p) => <TextField key={p} label={PERIOD_LABEL[p]} type="time" value={s.periodTimes[p]} onChange={(v) => { if (isTimeKey(v)) save({ periodTimes: { ...s.periodTimes, [p]: v } }); }} />)}</div><p className="mt-3 text-sm text-soft">Действует для назначений без собственного времени.</p></Card></Section>
       <Section title="Напоминания"><List><Row icon={BellRing} title="Напоминания и звук" sub={s.remindersEnabled ? 'Включены' : 'Выключены'} to="/reminders" /></List></Section>
       <Section title="Данные"><List>
-        <Row icon={FileInput} title="Открыть файл схемы" sub="Средства, фото и личная схема" to="/import" />
+        <Row icon={FileInput} title="Личные записи из файла" sub="Необязательно. Средства уже в приложении" to="/import" />
         <Row icon={DatabaseBackup} title="Резервная копия" sub={age === null ? <span className="text-clay">Копии ещё нет</span> : age === 0 ? 'Последняя: сегодня' : <span className={age > 14 ? 'text-clay' : ''}>Последняя: {countOf(age, 'день', 'дня', 'дней')} назад</span>} to="/backup" />
         <Row icon={FileText} title="Отчёт для врача" to="/report" />
       </List></Section>
@@ -100,8 +100,8 @@ export function ImportScreen() {
     try { const r = await importRegimen(file); void requestPersistence(); toast(r.drafts ? `Загружено: ${countOf(r.drafts, 'запись', 'записи', 'записей')} и ${countOf(r.photos, 'фотография', 'фотографии', 'фотографий')}` : r.photos || r.sellers || r.retired ? 'Фото и описания обновлены. Ваши записи сохранены.' : 'Схема уже была загружена. Ваши изменения сохранены.'); go('/today', true); } catch (e) { fail(e); }
   };
   return (
-    <Page title="Файл схемы" fallback="/settings">
-      <Card><p className="mb-4 text-soft">Выберите файл со средствами и схемой. Он читается на этом устройстве и никуда не отправляется.</p><FilePick onText={read}>Выбрать файл</FilePick><Button variant="quiet" className="mt-2 w-full" onClick={() => go('/today', true)}>Продолжить без файла</Button></Card>
+    <Page title="Личные записи" fallback="/settings">
+      <Card><p className="mb-4 text-soft">Средства, фото и рекомендации уже есть в приложении. Файл нужен, только если вы хотите добавить расшифровку рукописи. Он читается на этом устройстве и никуда не отправляется.</p><FilePick onText={read}>Выбрать файл</FilePick></Card>
       {error && <div className="mt-4" role="alert"><Notice tone="red">{error}</Notice></div>}
       {file && <Card className="mt-4"><h2 className="font-semibold">{file.title}</h2><Facts rows={[['Строк рукописи', file.sources.length], ['Черновиков назначений', file.drafts.length], ['Фотографий упаковок', file.photos.length]]} /><div className="my-4"><Notice>Задач и напоминаний файл не создаёт. Они появятся, когда вы примете схему.</Notice></div><Button className="w-full" onClick={() => void run()}>Загрузить схему</Button></Card>}
     </Page>
@@ -164,7 +164,7 @@ export function Install() {
       {can && <Button className="w-full" icon={Download} onClick={() => void deferred?.prompt().then(() => { deferred = null; setCan(false); })}>Установить</Button>}
       <Section title="iPhone, Safari"><Card><Steps items={['Откройте дневник в Safari.', <>Нажмите «Поделиться» <Share size={17} className="inline align-[-3px] text-green" aria-hidden />. В новых версиях iOS кнопка может быть в меню «•••».</>, <>Выберите «На экран „Домой“» <PlusSquare size={17} className="inline align-[-3px] text-green" aria-hidden />.</>, 'Нажмите «Добавить» и дальше открывайте дневник с экрана «Домой».']} /></Card></Section>
       <Section title="Android, Chrome"><Card><Steps items={['Откройте дневник в Chrome.', 'Нажмите меню ⋮ справа вверху.', 'Выберите «Установить приложение» или «Добавить на главный экран».', 'Подтвердите установку.']} /></Card></Section>
-      <div className="mt-6"><Notice>Сначала установите приложение и только потом загружайте файл схемы. На iPhone данные Safari и установленного приложения хранятся отдельно.</Notice></div>
+      <div className="mt-6"><Notice>Сначала установите приложение и только потом заполняйте профиль. На iPhone данные Safari и установленного приложения хранятся отдельно.</Notice></div>
     </Page>
   );
 }

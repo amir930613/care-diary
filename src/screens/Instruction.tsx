@@ -106,7 +106,7 @@ export function Sources() {
   if (!all || !instructions) return <div aria-busy="true" className="min-h-dvh" />;
   return (
     <Page title="Рукописная схема" fallback="/products">
-      {all.length === 0 ? <Empty icon={ScrollText} title="Схема не загружена" text="Откройте личный файл схемы на этом устройстве." action={<Button onClick={() => go('/import')}>Открыть файл схемы</Button>} /> : <>
+      {all.length === 0 ? <Empty icon={ScrollText} title="Схема не загружена" text="Рукопись хранится в личном файле. Для схемы она не нужна." action={<Button onClick={() => go('/import')}>Открыть файл</Button>} /> : <>
         <Notice icon={ScrollText}>Расшифровка записи от руки. Это не медицинское назначение. Она хранится отдельно и не меняется, когда вы составляете схему.</Notice>
         <Section title="Фото оригинала"><Card className="grid gap-4"><p className="text-sm text-soft">Добавьте фотографию рукописи, чтобы сверять с ней неразборчивые места.</p><PhotoStrip owner="source" ownerId="original" size="h-28 w-20" /><PhotoAdder owner="source" ownerId="original" /></Card></Section>
         {(['morning', 'afternoon', 'evening', 'external', 'unresolved', 'verbal'] as const).map((sec) => {

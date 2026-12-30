@@ -34,7 +34,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,woff2,ttf,png,svg,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,woff2,ttf,png,svg,jpg,webmanifest}'],
         globIgnores: ['**/splash/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cacheId: 'care-diary',

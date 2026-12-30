@@ -1,6 +1,7 @@
 import { BookHeart, CalendarDays, Leaf, Settings as Cog, SunMedium, TriangleAlert } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { CATALOG_VERSION, ensureCatalogue } from './lib/builtin';
 import { isDateKey } from './lib/format';
 import { go, match, query, useRoute } from './lib/router';
 import { checkStorage, prefs, type StorageState } from './lib/storage';
@@ -87,6 +88,8 @@ function Shell() {
     f(); m.addEventListener('change', f);
     return () => m.removeEventListener('change', f);
   }, []);
+  const outdated = settings !== undefined && settings.onboarded && settings.catalog !== CATALOG_VERSION;
+  useEffect(() => { if (outdated) void ensureCatalogue().catch(() => undefined); }, [outdated]);
   if (storage === 'unavailable') return <main className="mx-auto grid min-h-dvh max-w-[480px] place-items-center p-6"><Empty icon={TriangleAlert} title="Хранилище недоступно" text="Браузер не разрешает сохранять данные. Выйдите из частного режима или разрешите хранение данных для этого сайта, затем откройте дневник снова." action={<Button onClick={() => window.location.reload()}>Проверить снова</Button>} /></main>;
   if (!settings || !storage) return <div className="min-h-dvh" aria-busy="true" />;
   if (!settings.onboarded || !settings.profileReady) return <ProfileSetup s={settings} />;

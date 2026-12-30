@@ -16,8 +16,8 @@ test('all tabs and secondary screens open without overflow', async ({ page }) =>
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), p).toBeLessThanOrEqual(0);
   }
   await tab(page, 'Средства');
-  await expect(page.locator('main ul button')).toHaveCount(12);
-  for (let i = 0; i < 12; i++) { await tab(page, 'Средства'); await page.locator('main ul button').nth(i).click(); await expect(page.getByRole('heading', { name: 'О средстве' })).toBeVisible(); }
+  await expect(page.locator('main ul button')).toHaveCount(14);
+  for (let i = 0; i < 14; i++) { await tab(page, 'Средства'); await page.locator('main ul button').nth(i).click(); await expect(page.getByRole('heading', { name: 'О средстве' })).toBeVisible(); }
 });
 
 test('journal entry is saved automatically, charted, edited and deleted', async ({ page }) => {
@@ -94,7 +94,8 @@ test('encrypted backup restores after deleting everything', async ({ page }) => 
   await page.getByRole('button', { name: 'Удалить все данные' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить всё' }).click();
   await fillProfile(page);
-  await page.getByRole('button', { name: 'Продолжить без файла' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Схема' })).toBeVisible();
+  await tab(page, 'Сегодня');
   await expect(page.getByTestId('task')).toHaveCount(0);
   await open(page, '/backup');
   await page.getByLabel('Выбрать файл').setInputFiles(jsonFile(file));

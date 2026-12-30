@@ -23,7 +23,9 @@ Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Installation for users, in
 
 ## Private data
 
-`private/` holds the import file with the regimen and packaging photos. Git ignores it, the build never reads it, and `scripts/check-bundle.mjs` fails the build if any of its text or a photograph gets into `dist/`. The bundle contains product names only. Never move files from `private/` to `public/` or `src/`.
+The app ships with a product catalogue: `src/data/catalog.json` (short retellings of the seller's texts and brochure, labelled as the seller's) and package pictures in `src/assets/products/`. `src/lib/builtin.ts` copies it into each profile once per `CATALOG_VERSION` and never touches records or the user's own pictures.
+
+`private/` holds an optional import file with a handwritten regimen. Git ignores it, the build never reads it, and `scripts/check-bundle.mjs` fails the build if any of its handwriting or a photograph outside the catalogue gets into `dist/`. Never move files from `private/` to `public/` or `src/`.
 
 ## Structure
 
@@ -33,9 +35,10 @@ Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Installation for users, in
 | `src/lib/schedule.ts` | Builds a day from confirmed instructions; the only gate to actionable tasks |
 | `src/lib/actions.ts` | Status changes, confirmation rules, task records with edit history |
 | `src/lib/profiles.ts`, `person.ts` | One database per profile, age rules, copying of product cards |
+| `src/lib/builtin.ts` | Built-in product cards and package pictures |
 | `src/lib/plan.ts` | Whole schedule accepted at once: brochure plan or doctor's list |
 | `src/lib/body.ts` | Moves the body drawing to infant and child proportions |
-| `src/lib/regimen.ts` | Validation and import of the private file |
+| `src/lib/regimen.ts` | Validation and import of the optional private file |
 | `src/lib/backup.ts`, `crypto.ts` | Backup, restoration, file migrations, AES-256-GCM with PBKDF2 |
 | `src/lib/report.ts`, `pdf.ts` | Report data, CSV, PDF with embedded Golos Text |
 | `src/lib/reminders.ts`, `timer.ts`, `ics.ts` | In-app reminders, timers, calendar file |

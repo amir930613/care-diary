@@ -4,14 +4,14 @@ import { toDateKey, uid } from './format';
 import { isChild } from './person';
 import type { Instruction, Photo, PhotoKind, Product, Section, SourceRecord } from './types';
 
-/** The private file with the handwritten regimen. It is opened locally and never leaves the device. */
+/** The optional private file with the handwritten regimen. It is opened locally and never leaves the device. */
 export interface RegimenFile {
   format: 'care-diary-regimen';
   version: 1;
   title: string;
   /** Whose handwriting this is. Adults get the product cards from a child's file, never its entries. */
   audience?: 'child';
-  products: (Pick<Product, 'id'> & Partial<Pick<Product, 'name' | 'ruName' | 'packagingText' | 'ingredients' | 'notes' | 'manufacturer' | 'seller' | 'brochure' | 'code' | 'order'>>)[];
+  products: (Pick<Product, 'id'> & Partial<Pick<Product, 'name' | 'ruName' | 'packagingText' | 'ingredients' | 'notes' | 'manufacturer' | 'seller' | 'brochure' | 'code' | 'order' | 'identity'>>)[];
   sources: SourceRecord[];
   drafts: { id: string; title: string; section: Section; sourceIds: string[]; productIds: string[] }[];
   /** primary = main picture, unless the user chose their own. replaces = id of an older picture from this file. */
@@ -76,7 +76,7 @@ export async function importRegimen(input: RegimenFile, d: CareDB = db): Promise
       if (!p) {
         // A product outside the built-in catalogue is added only with a full identity.
         const { name, ruName, code, order } = patch;
-        if (name && ruName && code && order !== undefined) { await d.products.add({ ...patch, id, name, ruName, code, order, identity: 'known', stock: {}, updatedAt: now }); if (patch.seller) res.sellers++; }
+        if (name && ruName && code && order !== undefined) { await d.products.add({ ...patch, id, name, ruName, code, order, identity: patch.identity === 'unresolved' ? 'unresolved' : 'known', stock: {}, updatedAt: now }); if (patch.seller) res.sellers++; }
         continue;
       }
       const next: Product = { ...p, updatedAt: now };

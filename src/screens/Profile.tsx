@@ -3,7 +3,8 @@ import { Baby, Check, HardDrive, PencilLine, Plus, Trash2, UserRound } from 'luc
 import { useEffect, useState } from 'react';
 import { fmtDate, isDateKey, toDateKey } from '../lib/format';
 import { fmtAge, HEALTH_LABEL, isChild } from '../lib/person';
-import { borrowCatalogue, deleteProfile, listProfiles, newProfile, openProfile, saveProfile, type ProfileInfo } from '../lib/profiles';
+import { deleteProfile, listProfiles, newProfile, openProfile, saveProfile, type ProfileInfo } from '../lib/profiles';
+import { ensureCatalogue } from '../lib/builtin';
 import { go } from '../lib/router';
 import { requestPersistence } from '../lib/storage';
 import type { HealthFlag, Settings } from '../lib/types';
@@ -87,7 +88,8 @@ export function ProfileSetup({ s }: { s: Settings }) {
   useEffect(() => { void listProfiles().then((l) => setOthers(l.filter((p) => !p.active))).catch(() => undefined); }, []);
   const done = async () => {
     void requestPersistence();
-    go((await borrowCatalogue()) ? '/plan' : '/import', true);
+    await ensureCatalogue();
+    go('/plan', true);
   };
   const cancel = async () => { try { const back = others[0]; const me = (await listProfiles()).find((p) => p.active); if (me) await deleteProfile(me.id); if (back) openProfile(back.id); } catch (e) { fail(e); } };
   return (

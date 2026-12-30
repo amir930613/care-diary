@@ -27,14 +27,15 @@ const DOT: Record<InstructionStatus | 'none', [string, string]> = {
 export function Products() {
   const products = useProducts();
   const reg = useRegimen();
-  if (!products || !reg) return <div aria-busy="true" className="min-h-dvh" />;
+  const written = useLiveQuery(() => db.sources.count());
+  if (!products || !reg || written === undefined) return <div aria-busy="true" className="min-h-dvh" />;
   return (
     <>
       <TabHeader title="Средства" />
       <List className="mb-6">
         <Row icon={Boxes} title="Запасы средств" to="/inventory" />
         <Row icon={FlaskConical} title="Подготовка средства" to="/prep" />
-        <Row icon={ScrollText} title="Рукописная схема" to="/sources" />
+        {written > 0 && <Row icon={ScrollText} title="Рукописная схема" to="/sources" />}
       </List>
       <ul className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:grid-cols-3">
         {products.map((p) => {

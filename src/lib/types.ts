@@ -237,6 +237,8 @@ export interface Settings {
   personBirthDate?: DateKey;
   /** The profile form has been filled in. */
   profileReady?: boolean;
+  /** Version of the built-in product cards already copied into this profile. */
+  catalog?: number;
   person?: { sex?: 'female' | 'male'; weightKg?: number; allergies?: string; conditions?: string; health?: HealthFlag[] };
 }
 

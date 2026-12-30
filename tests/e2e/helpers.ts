@@ -27,7 +27,9 @@ export async function loadFile(page: Page, data: unknown): Promise<void> {
 export async function onboard(page: Page, withRegimen = true, who?: Who): Promise<void> {
   await page.goto('./');
   await fillProfile(page, who);
-  if (!withRegimen) { await page.getByRole('button', { name: 'Продолжить без файла' }).click(); return; }
+  await expect(page.getByRole('heading', { level: 1, name: 'Схема' })).toBeVisible();
+  if (!withRegimen) { await tab(page, 'Сегодня'); return; }
+  await open(page, '/import');
   await loadFile(page, testRegimen());
   await expect(page.getByRole('heading', { name: 'Составьте схему' })).toBeVisible();
 }
