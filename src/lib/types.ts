@@ -71,6 +71,8 @@ export interface SourceRecord {
   title: string;
   section: Section;
   periodLabel?: string;
+  /** verbal = told by the diary owner; it is not in the handwriting. */
+  origin?: 'verbal';
   productIds: string[];
   transcription?: string;
   transcriptionNote?: string;

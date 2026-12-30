@@ -3,7 +3,7 @@ import { Ban, BellRing, CirclePause, FlaskConical, PencilLine, Play, ScrollText,
 import { setInstructionStatus } from '../lib/actions';
 import { db } from '../lib/db';
 import { fmtDateTime, isTimeKey } from '../lib/format';
-import { PERIOD_LABEL, SECTION_LABEL, STATUS_LABEL } from '../lib/labels';
+import { PERIOD_LABEL, SECTION_LABEL, sourceLabel, STATUS_LABEL } from '../lib/labels';
 import { regionLabel } from '../lib/regions';
 import { confirmedRows } from '../lib/report';
 import { go } from '../lib/router';
@@ -17,8 +17,9 @@ export function SourceCard({ s, all }: { s: SourceRecord; all?: SourceRecord[] }
   const ref = s.refersTo ? all?.find((x) => x.id === s.refersTo) : undefined;
   return (
     <Card>
-      <p className="text-sm text-soft">{s.periodLabel ?? SECTION_LABEL[s.section]}, строка {s.order}</p>
+      <p className="text-sm text-soft">{s.origin === 'verbal' ? sourceLabel(s) : `${s.periodLabel ?? SECTION_LABEL[s.section]}, строка ${s.order}`}</p>
       {s.transcription ? <blockquote className="mt-1.5 text-lg leading-snug">«{s.transcription}»</blockquote> : <p className="mt-1.5">{s.transcriptionNote}</p>}
+      {s.origin && s.transcription && s.transcriptionNote && <p className="mt-2 text-sm text-soft">{s.transcriptionNote}</p>}
       {ref?.transcription && <p className="mt-2 text-sm text-soft">Основная запись: «{ref.transcription}»</p>}
       {s.fields.length > 0 && <div className="mt-3 border-t border-line pt-1"><Facts rows={s.fields.map((f) => [f.label, f.value])} /></div>}
       {s.regions.length > 0 && <p className="mt-2 text-sm"><span className="text-soft">Упомянутые области: </span>{s.regions.map(regionLabel).join(', ')}</p>}
@@ -73,7 +74,7 @@ export function InstructionScreen({ id }: { id: string }) {
       {ins.status === 'needs' && clarify.length > 0 && (
         <Section title="Что уточнить у специалиста"><Card><ol className="grid list-decimal gap-2.5 pl-5 marker:text-soft">{clarify.map((q) => <li key={q} className="pl-1">{q}</li>)}</ol></Card></Section>
       )}
-      {sources.length > 0 && <Section title="Исходная рукописная запись"><div className="grid gap-3">{sources.map((s) => <SourceCard key={s.id} s={s} all={all} />)}</div></Section>}
+      {sources.length > 0 && <Section title={sources.some((s) => s.origin) ? 'Исходные записи' : 'Исходная рукописная запись'}><div className="grid gap-3">{sources.map((s) => <SourceCard key={s.id} s={s} all={all} />)}</div></Section>}
       {history.length > 0 && (
         <Section title="История статуса"><List>{history.map((v) => <div key={v.id} className="px-4 py-3"><p className="font-medium">{STATUS_LABEL[v.status]}</p><p className="text-sm text-soft">{fmtDateTime(v.at)}</p>{v.confirmed && <p className="text-sm text-soft">{v.confirmed.dose}, {v.confirmed.route}. {v.confirmed.clinician}</p>}</div>)}</List></Section>
       )}
@@ -107,10 +108,10 @@ export function Sources() {
       {all.length === 0 ? <Empty icon={ScrollText} title="Схема не загружена" text="Откройте личный файл схемы на этом устройстве." action={<Button onClick={() => go('/import')}>Открыть файл схемы</Button>} /> : <>
         <Notice icon={ScrollText}>Расшифровка записи от руки. Это не медицинское назначение. Она хранится отдельно и не меняется, когда вы вносите подтверждение.</Notice>
         <Section title="Фото оригинала"><Card className="grid gap-4"><p className="text-sm text-soft">Добавьте фотографию рукописи, чтобы сверять с ней неразборчивые места.</p><PhotoStrip owner="source" ownerId="original" size="h-28 w-20" /><PhotoAdder owner="source" ownerId="original" /></Card></Section>
-        {(['morning', 'afternoon', 'evening', 'external', 'unresolved'] as const).map((sec) => {
-          const rows = all.filter((s) => s.section === sec);
+        {(['morning', 'afternoon', 'evening', 'external', 'unresolved', 'verbal'] as const).map((sec) => {
+          const rows = all.filter((s) => (s.origin ?? s.section) === sec);
           return rows.length > 0 && (
-            <Section key={sec} title={SECTION_LABEL[sec]}><div className="grid gap-3">{rows.map((s) => {
+            <Section key={sec} title={sec === 'verbal' ? 'Записано с ваших слов, в рукописи этого нет' : SECTION_LABEL[sec]}><div className="grid gap-3">{rows.map((s) => {
               const i = instructions.find((x) => x.sourceIds.includes(s.id));
               return <div key={s.id}><h3 className="mb-2 flex flex-wrap items-center gap-2 px-1 font-semibold">{s.title}{i ? <StatusBadge status={i.status} /> : <span className="text-sm font-normal text-clay">Требует уточнения</span>}</h3><SourceCard s={s} all={all} />{i && <Button small variant="quiet" className="mt-1" onClick={() => go(`/instruction/${i.id}`)}>Открыть назначение</Button>}</div>;
             })}</div></Section>

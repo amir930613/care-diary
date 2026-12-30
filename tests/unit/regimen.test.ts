@@ -76,6 +76,24 @@ test('retired entries go away only when the user has not used them', async () =>
   expect((await used.instructions.get('i2'))?.status).toBe('confirmed');
 });
 
+test('a file can add a product and link it to an unlinked draft', async () => {
+  const d = freshDb();
+  const first = regimen(); first.drafts[1]!.productIds = [];
+  await importRegimen(first, d);
+  const f = regimen(); f.drafts[1]!.productIds = ['extra']; f.drafts[1]!.sourceIds = ['s2', 'v1'];
+  f.sources.push({ id: 'v1', order: 4, title: 'EXTRA', section: 'external', origin: 'verbal', productIds: ['extra'], transcription: 'сказано вслух', fields: [], clarify: [], regions: ['cervical'] });
+  f.products.push({ id: 'extra', code: '13', name: 'EXTRA', ruName: 'Экстра', order: 9.5 }, { id: 'nameless', name: 'X' });
+  await importRegimen(validateRegimen(f), d);
+  expect(await d.products.count()).toBe(13);
+  expect(await d.products.get('extra')).toMatchObject({ name: 'EXTRA', identity: 'known', stock: {} });
+  expect(await d.instructions.get('i2')).toMatchObject({ productIds: ['extra'], sourceIds: ['s2', 'v1'], status: 'needs' });
+  await d.products.update('extra', { ruName: 'правка', stock: { quantity: 2 } });
+  await setInstructionStatus('i2', 'confirmed', confirmed({ productIds: ['shield'] }), d);
+  await importRegimen(f, d);
+  expect(await d.products.get('extra')).toMatchObject({ ruName: 'правка', stock: { quantity: 2 } });
+  expect((await d.instructions.get('i2'))?.status).toBe('confirmed');
+});
+
 test('broken files are rejected and change nothing', async () => {
   for (const bad of [null, {}, { format: 'x' }, { ...regimen(), version: 2 }, { ...regimen(), sources: [{}] }]) expect(() => validateRegimen(bad)).toThrow(/Файл схемы/);
   const d = freshDb();

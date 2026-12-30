@@ -5,7 +5,7 @@ import { createInstruction } from '../lib/actions';
 import { db } from '../lib/db';
 import { fmtDate, fmtFrequency, fmtShort, fmtTime, isDateKey, toDateKey } from '../lib/format';
 import { stockIssues } from '../lib/inventory';
-import { CLARIFY, SECTION_LABEL, UNKNOWN } from '../lib/labels';
+import { CLARIFY, sourceLabel, UNKNOWN } from '../lib/labels';
 import { TASK_STATE_LABEL } from '../lib/report';
 import { go } from '../lib/router';
 import type { Instruction, InstructionStatus, Product, Stock } from '../lib/types';
@@ -105,9 +105,9 @@ export function ProductScreen({ id }: { id: string }) {
       </Section>
 
       {sources.length > 0 && (
-        <Section title="Из рукописной записи"><Card className="grid gap-4">
-          {sources.map((x) => <blockquote key={x.id}><p className="text-sm text-soft">{SECTION_LABEL[x.section]}</p><p className="mt-0.5">{x.transcription ? `«${x.transcription}»` : x.transcriptionNote}</p></blockquote>)}
-          <p className="text-sm text-clay">Это расшифровка записи, а не назначение.</p>
+        <Section title={sources.some((x) => x.origin) ? 'Записано до подтверждения' : 'Из рукописной записи'}><Card className="grid gap-4">
+          {sources.map((x) => <blockquote key={x.id}><p className="text-sm text-soft">{sourceLabel(x)}</p><p className="mt-0.5">{x.transcription ? `«${x.transcription}»` : x.transcriptionNote}</p></blockquote>)}
+          <p className="text-sm text-clay">Это не назначение. Нужно подтверждение специалиста.</p>
         </Card></Section>
       )}
 

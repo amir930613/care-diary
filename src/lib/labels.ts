@@ -22,3 +22,6 @@ export const ACTIVITY = ['Вялость', 'Низкая', 'Обычная', 'В
 export const DIGESTION = ['Без жалоб', 'Газы', 'Колики', 'Срыгивание', 'Тошнота', 'Рвота', 'Боль в животе', 'Вздутие'];
 export const STOOL = ['Не было', 'Твёрдый', 'Оформленный', 'Мягкий', 'Кашицеобразный', 'Жидкий'];
 export const SKIN = ['Чистая', 'Сухость', 'Покраснение', 'Сыпь', 'Зуд', 'Отёк'];
+
+/** Where an unconfirmed record comes from. Handwriting and the owner's own words must never be mixed up. */
+export const sourceLabel = (s: { section: Section; origin?: 'verbal' }): string => (s.origin === 'verbal' ? 'Со слов владельца дневника' : `Рукописная запись, ${SECTION_LABEL[s.section].toLowerCase()}`);

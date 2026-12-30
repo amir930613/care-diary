@@ -8,7 +8,7 @@ export interface RegimenFile {
   format: 'care-diary-regimen';
   version: 1;
   title: string;
-  products: (Pick<Product, 'id'> & Partial<Pick<Product, 'name' | 'ruName' | 'packagingText' | 'ingredients' | 'notes' | 'manufacturer' | 'seller'>>)[];
+  products: (Pick<Product, 'id'> & Partial<Pick<Product, 'name' | 'ruName' | 'packagingText' | 'ingredients' | 'notes' | 'manufacturer' | 'seller' | 'code' | 'order'>>)[];
   sources: SourceRecord[];
   drafts: { id: string; title: string; section: Section; sourceIds: string[]; productIds: string[] }[];
   /** primary = main picture, unless the user chose their own. replaces = id of an older picture from this file. */
@@ -32,13 +32,14 @@ export function validateRegimen(v: unknown): RegimenFile {
   if (![products, sources, drafts, photos].every(Array.isArray)) return fail('не хватает разделов');
   for (const s of sources as unknown[]) {
     if (!isObj(s) || typeof s.id !== 'string' || typeof s.title !== 'string' || typeof s.order !== 'number' || !SECTIONS.includes(String(s.section)) ||
-      !strings(s.productIds) || !strings(s.clarify) || !strings(s.regions) || !Array.isArray(s.fields) ||
+      (s.origin !== undefined && s.origin !== 'verbal') || !strings(s.productIds) || !strings(s.clarify) || !strings(s.regions) || !Array.isArray(s.fields) ||
       !s.fields.every((f) => isObj(f) && typeof f.label === 'string' && typeof f.value === 'string')) return fail('повреждена запись источника');
   }
   for (const d of drafts as unknown[]) {
     if (!isObj(d) || typeof d.id !== 'string' || typeof d.title !== 'string' || !SECTIONS.includes(String(d.section)) || !strings(d.sourceIds) || !strings(d.productIds)) return fail('повреждён черновик назначения');
   }
-  if (!(products as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && (p.seller === undefined || isSeller(p.seller)))) return fail('повреждён список средств');
+  if (!(products as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && (p.seller === undefined || isSeller(p.seller)) &&
+    ['name', 'ruName', 'code'].every((k) => p[k] === undefined || typeof p[k] === 'string') && (p.order === undefined || Number.isFinite(p.order)))) return fail('повреждён список средств');
   if (!(photos as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && typeof p.productId === 'string' && typeof p.data === 'string')) return fail('повреждены фотографии');
   if (v.retire !== undefined && !(isObj(v.retire) && strings(v.retire.products) && strings(v.retire.drafts))) return fail('повреждён список удаляемых записей');
   return v as unknown as RegimenFile;
@@ -57,7 +58,12 @@ export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<
   await d.transaction('rw', [d.products, d.photos, d.sources, d.instructions, d.logs, d.versions], async () => {
     for (const { id, ...patch } of file.products) {
       const p = await d.products.get(id);
-      if (!p) continue;
+      if (!p) {
+        // A product outside the built-in catalogue is added only with a full identity.
+        const { name, ruName, code, order } = patch;
+        if (name && ruName && code && order !== undefined) { await d.products.add({ ...patch, id, name, ruName, code, order, identity: 'known', stock: {}, updatedAt: now }); if (patch.seller) res.sellers++; }
+        continue;
+      }
       const next: Product = { ...p, updatedAt: now };
       if (p.identity === 'unresolved' && patch.name) next.name = patch.name;
       for (const k of ['packagingText', 'ingredients', 'notes', 'manufacturer'] as const) if (patch[k] && !p[k]) next[k] = patch[k];
@@ -66,7 +72,12 @@ export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<
     }
     await d.sources.bulkPut(file.sources);
     for (const [i, x] of file.drafts.entries()) {
-      if (await d.instructions.get(x.id)) { res.kept++; continue; }
+      const old = await d.instructions.get(x.id);
+      if (old) {
+        if (old.status === 'needs' && !old.confirmed) await d.instructions.update(old.id, { sourceIds: x.sourceIds, productIds: old.productIds.length ? old.productIds : x.productIds });
+        res.kept++;
+        continue;
+      }
       const ins: Instruction = {
         id: x.id, title: x.title, section: x.section, sourceIds: x.sourceIds, productIds: x.productIds,
         order: i + 1, status: 'needs', reminder: { enabled: false, times: {} }, createdAt: now, updatedAt: now,

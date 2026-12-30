@@ -2,7 +2,7 @@ import { FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { saveFile } from '../lib/blobs';
 import { fmtShort, fmtTime, isDateKey, shiftDate, toDateKey } from '../lib/format';
-import { SECTION_LABEL } from '../lib/labels';
+import { sourceLabel } from '../lib/labels';
 import { buildReport, confirmedRows, generatedLine, groupQuestions, journalRows, reportCsv, reportFileName, reportTasks, TASK_STATE_LABEL, type Report, type ReportOptions } from '../lib/report';
 import { useFeedback } from '../ui/feedback';
 import { useProducts } from '../ui/hooks';
@@ -72,7 +72,7 @@ function Preview({ r }: { r: Report }) {
       {o.history && <><H>Сводка по подтверждённым назначениям</H><Facts rows={[['Запланировано', r.totals.total], ['Выполнено', r.totals.done], ['Пропущено', r.totals.skipped], ['Нет отметки', r.totals.unmarked]]} /></>}
       {o.regimen && <><H>Назначения</H>{r.instructions.length === 0 && <p className="text-soft">Назначений нет.</p>}<div className="grid gap-4">{r.instructions.map(({ instruction: i, sources }) => (
         <div key={i.id} className="break-inside-avoid"><p className="flex flex-wrap items-center gap-2 font-semibold">{i.title}<StatusBadge status={i.status} /></p>
-          {sources.map((s) => <p key={s.id} className="mt-1"><span className="text-soft">Рукописная запись ({SECTION_LABEL[s.section]}): </span>{s.transcription ? `«${s.transcription}»` : s.transcriptionNote}</p>)}
+          {sources.map((s) => <p key={s.id} className="mt-1"><span className="text-soft">{sourceLabel(s)}: </span>{s.transcription ? `«${s.transcription}»` : s.transcriptionNote}</p>)}
           {i.confirmed && i.status !== 'needs' ? <><p className="mt-2 text-soft">Внесено со слов специалиста:</p><Facts rows={confirmedRows(i.confirmed, r.products)} /></> : <p className="mt-1">Подтверждённого назначения нет.</p>}</div>
       ))}{r.notes.map((s) => <p key={s.id}><strong className="font-semibold">{s.title}. </strong>{s.transcriptionNote ?? s.transcription}</p>)}</div></>}
       {(o.history || o.skipped) && <><H>{o.history ? 'История применения' : 'Пропущенные записи'}</H>{tasks.length ? <ul className="divide-y divide-line">{tasks.map((t) => <li key={t.id} className="flex gap-3 py-2"><span className="nums w-[84px] shrink-0 text-soft">{fmtShort(t.date)}<br />{t.time}</span><span className="min-w-0 flex-1"><span className="font-medium">{t.snapshot.title}</span><br />{t.snapshot.dose}, {t.snapshot.route}{(t.log?.reason || t.log?.note) && <span className="block text-soft">{[t.log.reason, t.log.note].filter(Boolean).join('. ')}</span>}</span><span className="shrink-0 text-right">{TASK_STATE_LABEL[t.state]}{t.log?.at && <span className="nums block text-soft">{fmtTime(t.log.at)}</span>}</span></li>)}</ul> : <p className="text-soft">За период записей нет.</p>}</>}

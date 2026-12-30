@@ -12,7 +12,7 @@ test('onboarding, import and pending records', async ({ page }) => {
   await open(page, '/body');
   await expect(page.getByText('Подтверждённых областей пока нет')).toBeVisible();
   await expect(page.locator('[data-region][aria-label*="есть подтверждённое"]')).toHaveCount(0);
-  await expect(page.getByText('Упомянуто в рукописи')).toBeVisible();
+  await expect(page.getByText('Упомянуто, но не подтверждено')).toBeVisible();
 });
 
 test('wrong import file shows an error', async ({ page }) => {

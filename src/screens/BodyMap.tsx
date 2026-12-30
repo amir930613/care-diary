@@ -137,7 +137,7 @@ export function BodyMap() {
         {past.length ? <List>{past.slice(0, 30).map((l) => <Row key={l.id} title={`${fmtShort(l.date)}${l.at ? `, ${fmtTime(l.at)}` : ''}`} sub={`${l.snapshot.title}. ${TASK_STATE_LABEL[l.status as 'done' | 'skipped']}`} to={`/day/${l.date}`} />)}</List> : <Card><p className="text-soft">Отметок о нанесении пока нет.</p></Card>}
       </Section>
       {pending.length > 0 && (
-        <Section title="Упомянуто в рукописи"><p className="mb-3 px-1 text-sm text-soft">Не подтверждено, поэтому на карте не выделено.</p><List>{pending.map((s) => <button key={s.id} type="button" className="block w-full px-4 py-3 text-left active:bg-sunken" onClick={() => go(`/instruction/${reg.instructions.find((i) => i.sourceIds.includes(s.id))?.id}`)}><span className="block font-medium">{s.title}</span><span className="block text-sm text-soft">{s.regions.map(regionLabel).join(', ')}</span></button>)}</List></Section>
+        <Section title="Упомянуто, но не подтверждено"><p className="mb-3 px-1 text-sm text-soft">На карте эти области не выделены.</p><List>{pending.map((s) => <button key={s.id} type="button" className="block w-full px-4 py-3 text-left active:bg-sunken" onClick={() => go(`/instruction/${reg.instructions.find((i) => i.sourceIds.includes(s.id))?.id}`)}><span className="block font-medium">{s.title}</span><span className="block text-sm text-soft">{s.regions.map(regionLabel).join(', ')}</span></button>)}</List></Section>
       )}
     </Page>
   );

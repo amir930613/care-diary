@@ -3,7 +3,7 @@ import regularUrl from '../assets/fonts/GolosText-Regular.ttf?url';
 import boldUrl from '../assets/fonts/GolosText-SemiBold.ttf?url';
 import { toBase64 } from './blobs';
 import { fmtShort, fmtTime } from './format';
-import { SECTION_LABEL, STATUS_LABEL } from './labels';
+import { sourceLabel, STATUS_LABEL } from './labels';
 import { confirmedRows, generatedLine, groupQuestions, journalRows, reportTasks, TASK_STATE_LABEL, type Report } from './report';
 
 const INK = '#232826', SOFT = '#5C6661', GREEN = '#24483E', LINE = '#D9D6CA', TINT = '#F1F0E8';
@@ -49,7 +49,7 @@ export function reportDefinition(r: Report): TDocumentDefinitions {
       const c = i.confirmed;
       body.push({ text: [{ text: i.title, bold: true }, { text: `  ${STATUS_LABEL[i.status]}`, color: i.status === 'confirmed' ? GREEN : '#8A5228' }], margin: [0, 8, 0, 2], headlineLevel: 2 });
       for (const s of sources) {
-        body.push({ text: [{ text: `Исходная рукописная запись (${SECTION_LABEL[s.section]}): `, color: SOFT }, s.transcription ? `«${s.transcription}»` : s.transcriptionNote ?? 'текст не расшифрован'], fontSize: 9.5, margin: [0, 1, 0, 2] });
+        body.push({ text: [{ text: `${sourceLabel(s)}: `, color: SOFT }, s.transcription ? `«${s.transcription}»` : s.transcriptionNote ?? 'текст не расшифрован'], fontSize: 9.5, margin: [0, 1, 0, 2] });
       }
       if (c && i.status !== 'needs') body.push({ text: 'Внесено со слов специалиста:', color: SOFT, fontSize: 9.5, margin: [0, 4, 0, 0] }, pairs(confirmedRows(c, r.products)));
       else body.push({ text: 'Подтверждённого назначения нет.', fontSize: 9.5, margin: [0, 1, 0, 4] });

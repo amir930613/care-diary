@@ -113,7 +113,7 @@ export function reportCsv(r: Report): string {
   if (o.journal) for (const j of r.journal) rows.push(['Наблюдение', fmtShort(j.date), '', j.time, 'Запись дневника', '', '', '', journalRows(j).filter(([k]) => o.questions || k !== 'Вопрос врачу').map(([k, v]) => `${k}: ${v}`).join('; ')]);
   if (o.questions) for (const q of r.questions) rows.push(['Вопрос врачу', '', '', '', q.from, '', '', '', q.text]);
   if (o.regimen) for (const { instruction: i, sources } of r.instructions) {
-    for (const s of sources) rows.push(['Рукописная запись (исходная)', '', '', '', i.title, 'Не является подтверждённым назначением', '', '', s.transcription ?? s.transcriptionNote ?? '']);
+    for (const s of sources) rows.push([s.origin === 'verbal' ? 'Со слов владельца дневника' : 'Рукописная запись (исходная)', '', '', '', i.title, 'Не является подтверждённым назначением', '', '', s.transcription ?? s.transcriptionNote ?? '']);
     if (i.confirmed && i.status !== 'needs') rows.push(['Назначение со слов специалиста', '', '', '', i.title, STATUS_LABEL[i.status], i.confirmed.dose, i.confirmed.route, confirmedRows(i.confirmed, r.products).map(([k, v]) => `${k}: ${v}`).join('; ')]);
   }
   return toCsv(rows);

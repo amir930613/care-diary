@@ -77,7 +77,7 @@ function Form({ ins, all, sources, products, settings }: { ins: Instruction; all
       {tried && (problems.length > 0 || !agreed) && <div className="mb-4" role="alert"><Notice tone="red">{problems.length ? <>Не хватает данных: <ul className="mt-1 list-disc pl-4">{problems.map((p) => <li key={p.field}>{p.message}</li>)}</ul></> : 'Отметьте внизу, что данные получены от специалиста.'}</Notice></div>}
       <h2 className="px-1 text-xl font-semibold">{ins.title}</h2>
       <p className="mt-1 px-1 text-soft">Впишите то, что назвал специалист. Если он чего-то не уточнил, спросите ещё раз и не заполняйте по рукописи.</p>
-      {sources.map((s) => (s.transcription || s.transcriptionNote) && <div key={s.id} className="mt-3 rounded-2xl bg-beige/60 px-4 py-3 text-sm"><span className="text-soft">В рукописи: </span>{s.transcription ? `«${s.transcription}»` : s.transcriptionNote}</div>)}
+      {sources.map((s) => (s.transcription || s.transcriptionNote) && <div key={s.id} className="mt-3 rounded-2xl bg-beige/60 px-4 py-3 text-sm"><span className="text-soft">{s.origin === 'verbal' ? 'С ваших слов' : 'В рукописи'}: </span>{s.transcription ? `«${s.transcription}»` : s.transcriptionNote}</div>)}
 
       <Section title="Средство"><Card className="grid gap-4">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Средства в назначении">
