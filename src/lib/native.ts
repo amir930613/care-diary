@@ -110,7 +110,8 @@ export function startNative(): void {
 export function paintBars(dark: boolean): void {
   // The top band is dark in both themes, so its icons are always light.
   void SystemBars.setStyle({ style: SystemBarsStyle.Dark, bar: SystemBarType.StatusBar });
-  void SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light, bar: SystemBarType.NavigationBar });
+  // On iPhone there is only one bar with a style.
+  if (android) void SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light, bar: SystemBarType.NavigationBar });
 }
 
 /** Returns false when the person closed the system window without saving. */

@@ -37,6 +37,12 @@ start(); await sleep(6); shot('1-start');
 
 let p = await web();
 p.on('pageerror', (e) => check(false, `page error: ${e.message}`));
+sh('settings put secure show_ime_with_hard_keyboard 1');
+{ const b = await p.evaluate(() => { const r = document.querySelector('input').getBoundingClientRect(); return [(r.x + r.width / 2) * devicePixelRatio, (r.y + r.height / 2) * devicePixelRatio]; });
+  sh(`input tap ${Math.round(b[0])} ${Math.round(b[1] + 60)}`); await sleep(3);
+  const v = await p.evaluate(async () => { const x = [...document.querySelectorAll('button')].find((e) => e.textContent === 'Дальше'); x.scrollIntoView({ block: 'end' }); await new Promise((r) => setTimeout(r, 500)); return { bottom: Math.round(x.getBoundingClientRect().bottom), visible: Math.round(visualViewport.height + visualViewport.offsetTop), inner: innerHeight, active: document.activeElement.tagName }; });
+  shot('1b-keyboard'); check(v.bottom <= v.visible + 1, `the button can be reached above the keyboard ${JSON.stringify(v)}`); }
+sh('settings put secure show_ime_with_hard_keyboard 0'); quiet('input keyevent ESCAPE'); await sleep(1);
 await p.getByLabel('Имя').fill('Тест');
 await p.locator('input[type=date]').fill('1990-05-10');
 await p.getByRole('button', { name: 'Дальше' }).click();
