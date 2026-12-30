@@ -16,7 +16,7 @@ async function profileIds(): Promise<string[]> {
   const ids = found.flatMap((n) => (n === dbName('main') ? ['main'] : n.startsWith(PREFIX) ? [n.slice(PREFIX.length)] : []));
   return [...new Set([activeProfile, ...ids])];
 }
-async function withProfile<T>(id: string, run: (d: CareDB) => Promise<T>): Promise<T> {
+export async function withProfile<T>(id: string, run: (d: CareDB) => Promise<T>): Promise<T> {
   if (id === activeProfile) return run(db);
   const d = new CareDB(dbName(id));
   try { return await run(d); } finally { d.close(); }

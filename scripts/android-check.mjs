@@ -1,0 +1,102 @@
+// Runs the installed app on an emulator: the reminder has to come while the diary is closed and the phone sleeps.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { _android } from '@playwright/test';
+
+const PKG = 'ru.dnevnikuhoda.app', OUT = 'device-check';
+mkdirSync(OUT, { recursive: true });
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 64e6 });
+const sh = (c) => adb('shell', c);
+const quiet = (c) => { try { return sh(c); } catch (e) { return String(e.stdout ?? ''); } };
+const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
+const shot = (n) => { writeFileSync(`${OUT}/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 })); console.log('  screenshot', n); };
+const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) process.exitCode = 1; };
+const alarms = () => (sh('dumpsys alarm').match(new RegExp(`^\\s+(RTC_WAKEUP|RTC|ELAPSED\\w*) #\\d+: Alarm\\{.*${PKG}`, 'gm')) ?? []).length;
+const shown = () => sh('dumpsys notification --noredact').split('NotificationRecord(').filter((x) => x.includes(`pkg=${PKG}`)).map((x) => /android\.text=\w+ \((.*)\)/.exec(x)?.[1]);
+const pid = () => quiet(`pidof ${PKG}`).trim();
+const start = () => sh(`am start -W -n ${PKG}/.MainActivity`);
+let device;
+async function web() {
+  device ??= (await _android.devices())[0];
+  device.setDefaultTimeout(60_000);
+  const p = await (await device.webView({ pkg: PKG })).page();
+  p.setDefaultTimeout(20_000);
+  return p;
+}
+
+const apk = process.argv[2];
+console.log(adb('install', '-r', apk).trim());
+const asked = sh(`dumpsys package ${PKG}`);
+check(!/android\.permission\.INTERNET/.test(asked), 'the app does not ask for the internet');
+check(/USE_EXACT_ALARM: granted=true/.test(asked), 'exact alarms are allowed without a question');
+start(); await sleep(6); shot('1-start');
+
+let p = await web();
+p.on('pageerror', (e) => check(false, `page error: ${e.message}`));
+await p.getByLabel('Имя').fill('Тест');
+await p.locator('input[type=date]').fill('1990-05-10');
+await p.getByRole('button', { name: 'Дальше' }).click();
+await p.getByRole('button', { name: 'Женский' }).click();
+await p.getByRole('button', { name: 'Ничего из этого' }).click();
+await p.getByRole('button', { name: 'Дальше' }).click();
+const today = await p.evaluate(() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); });
+await p.getByLabel('Первый день').fill(today);
+await sleep(1); shot('2-plan');
+await p.getByRole('button', { name: /^Начать/ }).click();
+await p.getByRole('button', { name: 'Включить напоминания' }).click();
+await sleep(2); shot('3-permission');
+sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
+quiet('input keyevent BACK'); await sleep(1);
+start(); await sleep(2);
+p = await web();
+await p.evaluate(() => { location.hash = '/reminders'; });
+const soon = await p.evaluate(() => { const d = new Date(Date.now() + 180_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; });
+await p.getByLabel('Утро').fill(soon);
+await sleep(3); shot('4-reminders');
+const planned = alarms();
+check(planned > 20, `reminders are planned ahead (${planned})`);
+await p.evaluate(() => { location.hash = '/today'; });
+await sleep(1); shot('5-today');
+
+sh('input keyevent HOME'); await sleep(2);
+quiet(`am kill ${PKG}`); await sleep(1);
+if (pid()) quiet(`run-as ${PKG} kill ${pid()}`);
+await sleep(1);
+check(!pid(), 'the diary is closed');
+check(alarms() === planned, `the plan stays after closing (${alarms()})`);
+quiet('dumpsys battery unplug'); sh('input keyevent SLEEP'); quiet('dumpsys deviceidle force-idle');
+console.log('  phone sleeps:', quiet('dumpsys deviceidle get deep').trim(), 'waiting for', soon);
+let got = [];
+for (let i = 0; i < 26 && !got.length; i++) { await sleep(10); got = shown(); }
+const at = sh('date +%H:%M:%S').trim();
+check(got.some((x) => x?.startsWith(soon)), `the reminder came while the diary was closed: ${got[0]} (seen at ${at})`);
+quiet('dumpsys deviceidle unforce'); quiet('dumpsys battery reset');
+sh('input keyevent WAKEUP'); quiet('wm dismiss-keyguard'); await sleep(1);
+sh('cmd statusbar expand-notifications'); await sleep(2); shot('6-notification'); sh('cmd statusbar collapse');
+
+start(); await sleep(5);
+p = await web();
+await p.evaluate(() => { location.hash = '/today'; });
+await p.getByRole('button', { name: /^Отметить всё/ }).first().click();
+await sleep(2); shot('7-marked');
+await p.evaluate(() => { location.hash = '/backup'; });
+await p.getByRole('button', { name: 'Создать копию' }).click();
+await sleep(4); shot('8-save-window');
+check(/documentsui/.test(sh('dumpsys activity activities | grep -i resumed')), 'the save window opens');
+sh('input keyevent BACK'); await sleep(2);
+sh('input keyevent BACK'); await sleep(1);
+check((await p.evaluate(() => location.hash)) === '#/today', 'the back button returns to «Сегодня»');
+
+const before = alarms();
+await device.close(); device = undefined;
+adb('reboot'); adb('wait-for-device');
+for (let i = 0; i < 40 && quiet('getprop sys.boot_completed').trim() !== '1'; i++) await sleep(5);
+await sleep(25);
+const after = alarms();
+check(before > 20 && after >= before - 1, `the plan returns after a restart of the phone (${before} → ${after})`);
+sh('input keyevent WAKEUP'); quiet('wm dismiss-keyguard');
+start(); await sleep(8);
+p = await web();
+check(await p.getByRole('img', { name: /^Выполнено [1-9]/ }).isVisible(), 'the records stay after a restart');
+shot('9-after-restart');
+await device.close();

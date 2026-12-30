@@ -11,6 +11,7 @@ import type { HealthFlag, Settings } from '../lib/types';
 import { useFeedback } from '../ui/feedback';
 import { useSettings } from '../ui/hooks';
 import { Button, Card, Chip, cx, Field, IconButton, List, Notice, Page, Row, Segmented, TextArea, TextField } from '../ui/kit';
+import { MoveIn } from '../ui/MoveIn';
 import { Mark } from '../ui/Mark';
 
 type Kind = 'adult' | 'child';
@@ -145,6 +146,7 @@ export function ProfileSetup({ s }: { s: Settings }) {
       {step === 'health' ? <Button variant="quiet" className="mt-2 w-full" onClick={() => setStep('who')}>Назад</Button>
         : !s.onboarded && others.length > 0 && <Button variant="quiet" className="mt-2 w-full" onClick={() => void cancel()}>Отмена</Button>}
       {step === 'who' && <p className="mt-6 flex gap-2.5 px-1 text-sm text-soft"><HardDrive size={19} className="shrink-0" aria-hidden />Всё хранится только в этом телефоне. Пароль и почта не нужны.</p>}
+      {step === 'who' && !s.onboarded && !others.length && <MoveIn />}
     </main>
   );
 }

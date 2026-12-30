@@ -13,6 +13,7 @@ import { checkStorage, isStandalone, prefs } from '../lib/storage';
 import { useFeedback } from '../ui/feedback';
 import { useDay, useNow, useProducts, useRegimen } from '../ui/hooks';
 import { Button, Card, cx, IconButton, List, Row, Section, TabHeader } from '../ui/kit';
+import { useReminderPermission } from '../ui/PhoneReminders';
 import { TaskCard } from '../ui/TaskCard';
 import { QuickWellbeing } from './Journal';
 import { ProfileIcon } from './Profile';
@@ -100,6 +101,7 @@ function Group({ title, tasks, now, mark }: { title: string; tasks: Task[]; now:
 
 /** One hint at a time, and only after the first schedule exists. */
 function Hints() {
+  const phone = useReminderPermission();
   const [persistent, setPersistent] = useState(true);
   useEffect(() => { void checkStorage().then((x) => setPersistent(x === 'persistent')); }, []);
   const [gone, setGone] = useState<string[]>(() => ['remindHint', 'storageHint'].filter((k) => prefs.get(k, false)));
@@ -113,7 +115,10 @@ function Hints() {
       </div>
     );
   };
-  if (!gone.includes('remindHint')) return hint('remindHint', BellRing, 'Чтобы телефон напоминал', 'Закрытый дневник сам не звонит. Добавьте время приёма в календарь телефона, это одна кнопка.', 'Настроить напоминания', '/reminders');
+  if (__NATIVE__ && phone && phone.state !== 'granted') return (
+    <Card className="mt-6"><h2 className="font-semibold">Чтобы телефон напоминал</h2><p className="mt-0.5 text-sm text-soft">Разрешите уведомления. Напоминания придут, даже если дневник закрыт.</p><Button small className="mt-3 w-full" icon={BellRing} onClick={() => void phone.ask()}>Включить напоминания</Button></Card>
+  );
+  if (!__NATIVE__ && !gone.includes('remindHint')) return hint('remindHint', BellRing, 'Чтобы телефон напоминал', 'Закрытый дневник сам не звонит. Добавьте время приёма в календарь телефона, это одна кнопка.', 'Настроить напоминания', '/reminders');
   if (!persistent && !gone.includes('storageHint')) return hint('storageHint', TriangleAlert, 'Чтобы записи не пропали', 'Они хранятся только в этом телефоне. Время от времени сохраняйте копию.', isStandalone() ? 'Сохранить копию' : 'Установить на телефон', isStandalone() ? '/backup' : '/install');
   return null;
 }

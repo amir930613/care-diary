@@ -29,8 +29,7 @@ export function ReportScreen() {
     try {
       const report = await buildReport(o);
       const blob = kind === 'pdf' ? await (await import('../lib/pdf')).reportPdf(report) : new Blob([reportCsv(report)], { type: 'text/csv;charset=utf-8' });
-      await saveFile(blob, reportFileName(o, kind));
-      toast(kind === 'pdf' ? 'PDF готов' : 'Таблица готова');
+      if (await saveFile(blob, reportFileName(o, kind))) toast(kind === 'pdf' ? 'PDF готов' : 'Таблица готова');
     } catch (e) { fail(e instanceof Error && /[а-яё]/i.test(e.message) ? e : new Error('Не удалось создать отчёт. Попробуйте выбрать меньший период.')); } finally { setBusy(false); }
   };
   return (
@@ -50,8 +49,8 @@ export function ReportScreen() {
         <Section title="Средства"><div className="flex flex-wrap gap-2"><Chip on={!o.productIds.length} onClick={() => set({ productIds: [] })}>Все</Chip>{products.map((p) => <Chip key={p.id} on={o.productIds.includes(p.id)} onClick={() => set({ productIds: o.productIds.includes(p.id) ? o.productIds.filter((x) => x !== p.id) : [...o.productIds, p.id] })}>{p.name}</Chip>)}</div></Section>
         <div className="mt-6 grid grid-cols-2 gap-2">
           <Button className="col-span-2" icon={FileText} disabled={!valid || busy} onClick={() => void run('pdf')}>{busy ? 'Готовим…' : 'Скачать PDF'}</Button>
-          <Button small variant="secondary" icon={Printer} disabled={!valid} onClick={() => window.print()}>Печать</Button>
-          <Button small variant="secondary" icon={FileSpreadsheet} disabled={!valid || busy} onClick={() => void run('csv')}>Таблица CSV</Button>
+          {!__NATIVE__ && <Button small variant="secondary" icon={Printer} disabled={!valid} onClick={() => window.print()}>Печать</Button>}
+          <Button small variant="secondary" className={__NATIVE__ ? 'col-span-2' : undefined} icon={FileSpreadsheet} disabled={!valid || busy} onClick={() => void run('csv')}>Таблица CSV</Button>
         </div>
         <h2 className="mt-8 mb-3 px-1 text-lg font-semibold">Предпросмотр</h2>
       </div>

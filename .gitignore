@@ -1,6 +1,10 @@
 node_modules/
 dist/
 dist-standalone/
+dist-native/
+*.jks
+*.keystore
+*.apk
 test-results/
 playwright-report/
 # Private data must never reach version control

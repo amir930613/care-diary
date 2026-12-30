@@ -1,0 +1,63 @@
+package ru.dnevnikuhoda.app;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import android.util.Base64;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.OutputStream;
+
+/** The system "save as" window and the phone settings of this app. */
+@CapacitorPlugin(name = "Phone")
+public class PhonePlugin extends Plugin {
+
+    @PluginMethod
+    public void saveFile(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(call.getString("type", "application/octet-stream"));
+        intent.putExtra(Intent.EXTRA_TITLE, call.getString("name", "file"));
+        startActivityForResult(call, intent, "saved");
+    }
+
+    @ActivityCallback
+    private void saved(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Uri uri = result.getResultCode() == Activity.RESULT_OK && result.getData() != null ? result.getData().getData() : null;
+        if (uri == null) {
+            call.resolve(new JSObject().put("saved", false));
+            return;
+        }
+        // Writing to a cloud folder may take a while.
+        new Thread(() -> {
+            try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "w")) {
+                if (out == null) throw new IllegalStateException();
+                out.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+                call.resolve(new JSObject().put("saved", true));
+            } catch (Exception e) {
+                call.reject("Не удалось сохранить файл. Выберите другую папку.");
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        String pkg = getContext().getPackageName();
+        Intent intent;
+        if ("notifications".equals(call.getString("screen")) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg);
+        } else {
+            intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null));
+        }
+        getActivity().startActivity(intent);
+        call.resolve();
+    }
+}

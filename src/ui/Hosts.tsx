@@ -5,14 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { activeProfile, db } from '../lib/db';
 import { fmtCountdown, toDateKey } from '../lib/format';
-import { chime, dueReminders, FOREVER, notify, unlockAudio, type Acks } from '../lib/reminders';
+import { acksKey, chime, dueReminders, FOREVER, notify, unlockAudio, type Acks } from '../lib/reminders';
 import { prefs } from '../lib/storage';
 import type { Timer } from '../lib/types';
 import { useDay, useNow, useRegimen } from './hooks';
 import { Button, IconButton } from './kit';
 import { useTaskActions } from './TaskCard';
 
-const ACKS = activeProfile === 'main' ? 'acks' : `acks:${activeProfile}`;
+const ACKS = acksKey(activeProfile);
 const slide = { initial: { y: -24, opacity: 0 }, animate: { y: 0, opacity: 1 }, exit: { y: -16, opacity: 0 }, transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const } };
 
 /** In-app reminders. They work only while the app is open: a server-less web app cannot promise more. */
@@ -24,7 +24,7 @@ export function ReminderHost() {
   const { mark } = useTaskActions();
   const [acks, setAcks] = useState<Acks>(() => Object.fromEntries(Object.entries(prefs.get<Acks>(ACKS, {})).filter(([k]) => k.startsWith(today))));
   const fired = useRef(new Set<string>());
-  useEffect(() => { prefs.set(ACKS, acks); }, [acks]);
+  useEffect(() => { prefs.set(ACKS, acks); if (__NATIVE__) void import('../lib/native').then((m) => m.requestSync()); }, [acks]);
   useEffect(() => { window.addEventListener('pointerdown', unlockAudio, { once: true }); return () => window.removeEventListener('pointerdown', unlockAudio); }, []);
 
   const due = reg && tasks ? dueReminders(tasks, reg.instructions, reg.settings, acks, now) : [];
@@ -36,7 +36,7 @@ export function ReminderHost() {
       const mark = `${d.key}#${acks[d.key] ?? 0}`;
       if (fired.current.has(mark)) continue;
       fired.current.add(mark);
-      if (reg.settings.soundEnabled) chime();
+      if (!__NATIVE__ && reg.settings.soundEnabled) chime();
       void notify(`Запланированное время приёма: ${d.task.time}${reg.settings.showNamesInNotifications ? `. ${d.task.snapshot.title}` : ''}`, d.task.id);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,7 +83,7 @@ function TimerRow({ timer }: { timer: Timer }) {
       });
       if (!mine) return;
       const s = await db.settings.get('main');
-      if (s?.soundEnabled) chime();
+      if (!__NATIVE__ && s?.soundEnabled) chime();
       void notify('Следующее назначение из схемы', `timer-${timer.id}`);
     })();
   }, [over, timer.fired, timer.id]);

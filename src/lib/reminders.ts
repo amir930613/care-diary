@@ -12,6 +12,7 @@ export function reminderTime(task: Task, ins: Instruction | undefined): TimeKey 
 
 /** Acks map a reminder key to the epoch time until which it is silent. */
 export type Acks = Record<string, number>;
+export const acksKey = (profile: string): string => (profile === 'main' ? 'acks' : `acks:${profile}`);
 /** JSON has no Infinity, so a dismissed reminder is silenced until this time. */
 export const FOREVER = 9e15;
 
@@ -35,7 +36,8 @@ export function dueReminders(tasks: Task[], instructions: Instruction[], setting
 export const notificationsSupported = (): boolean => 'Notification' in window && window.isSecureContext;
 
 export async function notify(body: string, tag: string): Promise<boolean> {
-  if (!notificationsSupported() || Notification.permission !== 'granted') return false;
+  // The installed app plans system notifications in advance, see native.ts.
+  if (__NATIVE__ || !notificationsSupported() || Notification.permission !== 'granted') return false;
   const base = document.baseURI.split('#')[0] ?? '/';
   const options: NotificationOptions = { body, tag, icon: new URL('icons/icon-192.png', base).href, badge: new URL('icons/badge-96.png', base).href, lang: 'ru-RU', data: { url: base } };
   try {

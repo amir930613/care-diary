@@ -71,6 +71,8 @@
   --ink: #ffffff; --soft: #c5ced5; --green: #9ad04f; --mist: rgb(255 255 255 / 0.14); --surface: rgb(255 255 255 / 0.1); --on-green: #1c252d; --shadow: none;
   background: var(--bar); color: var(--ink); box-shadow: 0 0 0 100vmax var(--bar); clip-path: inset(0 -100vmax);
 }
+/* The phone's status icons are white in the installed app, so they always lie on the dark band. */
+.native body::before { content: ''; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--bar); z-index: 60; }
 @utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
 @utility nums { font-variant-numeric: tabular-nums; }
 @utility pt-safe { padding-top: max(14px, env(safe-area-inset-top)); }

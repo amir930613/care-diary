@@ -55,13 +55,15 @@ export function download(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** On iOS the share sheet is the dependable way to save a file from an installed app. */
-export async function saveFile(blob: Blob, name: string): Promise<void> {
+/** On iOS the share sheet is the dependable way to save a file from an installed app. Returns false when the person cancelled. */
+export async function saveFile(blob: Blob, name: string): Promise<boolean> {
+  if (__NATIVE__) return (await import('./native')).saveToPhone(blob, name);
   const file = new File([blob], name, { type: blob.type });
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (ios && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; }
-    catch (e) { if (e instanceof DOMException && e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file] }); return true; }
+    catch (e) { if (e instanceof DOMException && e.name === 'AbortError') return false; }
   }
   download(blob, name);
+  return true;
 }

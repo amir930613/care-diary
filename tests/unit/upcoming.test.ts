@@ -1,0 +1,36 @@
+import { expect, test } from 'vitest';
+import { DEFAULT_SETTINGS } from '../../src/lib/db';
+import { FOREVER } from '../../src/lib/reminders';
+import type { Instruction, TaskLog } from '../../src/lib/types';
+import { limit, upcoming, type Source } from '../../src/lib/upcoming';
+import { confirmed } from './fixtures';
+
+const now = new Date(2026, 5, 10, 8, 30);
+const ins = (id: string, p: Partial<Instruction> = {}): Instruction => ({ id, title: id.toUpperCase(), order: 1, sourceIds: [], productIds: ['shield'], section: 'morning', status: 'confirmed', confirmed: confirmed(), reminder: { enabled: true, times: {} }, createdAt: '', updatedAt: '', ...p });
+const src = (p: Partial<Source> = {}, instructions = [ins('a'), ins('b')], settings = {}): Source => ({ data: { instructions, versions: [], settings: { ...DEFAULT_SETTINGS, ...settings } }, logs: [], acks: {}, timers: [], ...p });
+const times = (s: Source, days = 1) => upcoming(s, now, days).map((x) => x.at.toLocaleString('sv').slice(5, 16));
+
+test('one notification per time of day, for every coming day', () => {
+  expect(times(src(), 2)).toEqual(['06-10 09:00', '06-10 20:00', '06-11 09:00', '06-11 20:00']);
+  expect(upcoming(src(), now, 1)[0]?.body).toBe('09:00. По схеме: 2 средства');
+  expect(upcoming(src({ name: 'Тест' }, undefined, { showNamesInNotifications: true }), now, 1)[0]?.body).toBe('Тест, 09:00: A, B');
+});
+test('nothing is announced for done, paused, silent or past entries', () => {
+  const done = { id: '2026-06-10|a|a', date: '2026-06-10', instructionId: 'a', slotId: 'a', status: 'done', snapshot: { title: 'A', time: '09:00', period: 'morning' }, edits: [] } as unknown as TaskLog;
+  expect(times(src({ logs: [done] }, [ins('a')]))).toEqual(['06-10 20:00']);
+  expect(times(src({}, [ins('a', { status: 'paused' }), ins('b', { reminder: { enabled: false, times: {} } })]))).toEqual([]);
+  expect(times(src({}, undefined, { remindersEnabled: false }))).toEqual([]);
+  expect(upcoming(src({}, [ins('a')]), new Date(2026, 5, 10, 21), 1)).toEqual([]);
+});
+test('a postponed reminder and a running timer are announced too', () => {
+  const at = new Date(2026, 5, 10, 8, 40).getTime();
+  expect(times(src({ acks: { '2026-06-10|a|a@09:00': at, '2026-06-10|b|a@09:00': FOREVER } }))[0]).toBe('06-10 08:40');
+  expect(times(src({ timers: [{ id: 't', label: 'x', startedAt: 0, endsAt: at, fired: false } as never] }))[0]).toBe('06-10 08:40');
+});
+test('the last planned notification asks to open the diary only when the plan goes on', () => {
+  const list = upcoming(src(), now, 5);
+  expect(limit(list, 3, now, 5)).toHaveLength(3);
+  expect(limit(list, 3, now, 5)[2]?.body).toContain('Откройте дневник');
+  const short = upcoming(src({}, [ins('a', { confirmed: confirmed({ endDate: '2026-06-11' }) })]), now, 5);
+  expect(limit(short, 99, now, 5).some((x) => x.body.includes('Откройте'))).toBe(false);
+});

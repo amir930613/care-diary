@@ -1,0 +1,32 @@
+name: iPhone app
+on:
+  push: { branches: [app-build] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: 'ios-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build:native && npx cap sync ios
+      - run: |
+          V=$(node -p "require('./package.json').version")
+          for t in "iphonesimulator" "iphoneos"; do
+            xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk $t -derivedDataPath build/$t MARKETING_VERSION=$V CURRENT_PROJECT_VERSION=$V CODE_SIGNING_ALLOWED=NO build -quiet
+          done
+      - run: |
+          mkdir -p out shots
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if d['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot $ID; xcrun simctl bootstatus $ID
+          xcrun simctl install $ID build/iphonesimulator/Build/Products/Release-iphonesimulator/App.app
+          xcrun simctl launch $ID ru.dnevnikuhoda.app; sleep 15; xcrun simctl io $ID screenshot shots/start.png
+          mkdir Payload && cp -R build/iphoneos/Build/Products/Release-iphoneos/App.app Payload/ && zip -qr out/dnevnik-uhoda-unsigned.ipa Payload; ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: ios, path: 'out', retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        with: { name: ios-shots, path: 'shots', retention-days: 7 }

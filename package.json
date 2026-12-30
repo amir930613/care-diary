@@ -1,7 +1,7 @@
 {
   "name": "care-diary",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "description": "Дневник ухода — private, offline-first care diary (PWA)",
   "scripts": {
@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build && node scripts/check-bundle.mjs",
     "build:gh-pages": "BASE_PATH=${BASE_PATH:-/care-diary/} npm run build",
     "build:standalone": "STANDALONE=1 vite build",
+    "build:native": "tsc --noEmit && BASE_PATH=/ NATIVE=1 vite build && rm -rf dist-native/splash dist-native/_headers dist-native/sw-notify.js && cp native/old-webview.html dist-native/ && node scripts/check-bundle.mjs dist-native",
     "preview": "vite preview --port 4173 --strictPort",
     "test": "vitest run",
     "test:e2e": "playwright test",
@@ -17,6 +18,11 @@
     "deploy:cloudflare": "npm run build && npx wrangler pages deploy dist --project-name care-diary"
   },
   "dependencies": {
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/share": "^9.0.3",
     "@fontsource-variable/lora": "^6.0.2",
     "@fontsource-variable/montserrat": "^6.0.2",
     "date-fns": "^4.4.0",
@@ -30,6 +36,9 @@
     "recharts": "^3.11.3"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^8.7.2",
+    "@capacitor/ios": "^9.2.1",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",

@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarPlus, DatabaseBackup, Download, FileInput, FolderOpen, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { BellRing, CalendarPlus, DatabaseBackup, Download, FileInput, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveFile } from '../lib/blobs';
-import { exportBackup, isEncrypted, parseJson, readBackup, restoreBackup, type BackupFile } from '../lib/backup';
+import { exportBackup, forgetLastExport, isEncrypted, parseJson, readBackup, restoreBackup, type BackupFile } from '../lib/backup';
 import { db, patchSettings } from '../lib/db';
 import { countOf, daysBetween, fmtDateTime, isTimeKey, toDateKey } from '../lib/format';
 import { remindersIcs } from '../lib/ics';
@@ -12,10 +12,12 @@ import { chime, notificationsSupported, notify, unlockAudio } from '../lib/remin
 import { go } from '../lib/router';
 import { checkStorage, isStandalone, prefs, requestPersistence, wipeEverything, type StorageState } from '../lib/storage';
 import { applyTheme, type Theme } from '../lib/theme';
+import { applyTransfer, createTransfer, isTransfer, readTransfer } from '../lib/transfer';
 import type { Settings } from '../lib/types';
 import { ProfileRow } from './Profile';
 import { useFeedback } from '../ui/feedback';
 import { useRegimen, useSettings } from '../ui/hooks';
+import { PhoneReminders } from '../ui/PhoneReminders';
 import { Button, Card, Facts, List, Notice, Page, Row, Section, Segmented, Switch, TabHeader, TextField } from '../ui/kit';
 
 export function SettingsScreen() {
@@ -35,7 +37,7 @@ export function SettingsScreen() {
       <ProfileRow s={s} />
       <List className="mt-3">
         <Row icon={BellRing} title="Время и напоминания" sub={`Утро ${s.periodTimes.morning}, обед ${s.periodTimes.afternoon}, вечер ${s.periodTimes.evening}`} to="/reminders" />
-        <Row icon={Smartphone} title="Установить на телефон" sub={isStandalone() ? 'Уже установлено' : 'Чтобы открывать как обычное приложение'} to="/install" />
+        {!__NATIVE__ && <Row icon={Smartphone} title="Установить на телефон" sub={isStandalone() ? 'Уже установлено' : 'Чтобы открывать как обычное приложение'} to="/install" />}
         <Row icon={DatabaseBackup} title="Сохранить копию" sub={age === null ? <span className="text-clay">Копии ещё нет</span> : age === 0 ? 'Последняя: сегодня' : <span className={age > 14 ? 'text-clay' : ''}>Последняя: {countOf(age, 'день', 'дня', 'дней')} назад</span>} to="/backup" />
       </List>
       <Section title="Оформление"><Segmented label="Тема" value={theme} onChange={(t) => { setTheme(t); prefs.set('theme', t); applyTheme(t); }} options={[{ value: 'system', label: 'Как в системе' }, { value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Тёмная' }]} /></Section>
@@ -61,29 +63,29 @@ export function Reminders() {
   return (
     <Page title="Время и напоминания" fallback="/settings">
       <Card><div className="grid gap-3 min-[420px]:grid-cols-3">{PERIODS.map((p) => <TextField key={p} label={PERIOD_LABEL[p]} type="time" value={s.periodTimes[p]} onChange={(v) => { if (isTimeKey(v)) save({ periodTimes: { ...s.periodTimes, [p]: v } }); }} />)}</div></Card>
-      <Section title="Чтобы телефон напоминал сам"><Card>
+      {__NATIVE__ ? <PhoneReminders /> : <Section title="Чтобы телефон напоминал сам"><Card>
         <p className="text-soft">Закрытый дневник сам не звонит. Добавьте время приёма в календарь телефона, и он будет напоминать каждый день. Названий и доз в календаре не будет.</p>
         <Button className="mt-4 w-full" icon={CalendarPlus} disabled={!times.length} onClick={() => void saveFile(new Blob([remindersIcs(times)], { type: 'text/calendar' }), 'Напоминания.ics').catch(fail)}>Добавить в календарь</Button>
         <p className="mt-3 text-sm text-soft">{times.length ? 'Откройте скачанный файл и подтвердите. Если время изменится, удалите старые события и добавьте снова.' : 'Доступно, когда схема составлена.'}</p>
-      </Card></Section>
-      <Section title="Пока дневник открыт"><List>
+      </Card></Section>}
+      <Section title={__NATIVE__ ? 'Что напоминать' : 'Пока дневник открыт'}><List>
         <Switch label="Показывать напоминания" sub="Только для назначений из схемы" checked={s.remindersEnabled} onChange={(remindersEnabled) => save({ remindersEnabled })} />
-        <Switch label="Звук" checked={s.soundEnabled} onChange={(soundEnabled) => { save({ soundEnabled }); if (soundEnabled) { unlockAudio(); setTimeout(chime, 120); } }} />
+        {!__NATIVE__ && <Switch label="Звук" checked={s.soundEnabled} onChange={(soundEnabled) => { save({ soundEnabled }); if (soundEnabled) { unlockAudio(); setTimeout(chime, 120); } }} />}
         <Switch label="Название средства в уведомлении" sub="Его увидит каждый, кто посмотрит на экран" checked={s.showNamesInNotifications} onChange={(showNamesInNotifications) => save({ showNamesInNotifications })} />
         <Switch label="Запасы и сроки годности" sub="Предупреждать на экране «Сегодня»" checked={s.stockReminders} onChange={(stockReminders) => save({ stockReminders })} />
       </List></Section>
       <Section title="Отложить на"><Segmented label="Отложить на" value={String(s.snoozeMinutes)} onChange={(v) => save({ snoozeMinutes: Number(v) })} options={['5', '10', '15', '30'].map((v) => ({ value: v, label: `${v} мин` }))} /></Section>
-      <Section title="Уведомления телефона"><Card>
+      {!__NATIVE__ && <Section title="Уведомления телефона"><Card>
         <p>{!supported ? 'Этот браузер не поддерживает уведомления. На iPhone они работают после установки на экран «Домой».' : perm === 'granted' ? 'Разрешены.' : perm === 'denied' ? 'Запрещены. Разрешите их в настройках браузера или телефона.' : 'Нужно ваше разрешение.'}</p>
         {supported && perm === 'default' && <Button className="mt-4 w-full" icon={BellRing} onClick={() => void Notification.requestPermission().then(setPerm)}>Разрешить уведомления</Button>}
         {supported && perm === 'granted' && <Button small variant="secondary" className="mt-4" onClick={() => void notify('Проверьте сегодняшние записи', 'test').then((ok) => toast(ok ? 'Уведомление отправлено' : 'Не удалось показать уведомление'))}>Проверить уведомление</Button>}
-      </Card></Section>
+      </Card></Section>}
       {confirmed.length > 0 && <Section title="По средствам"><List>{confirmed.map((i) => <Switch key={i.id} label={i.title} checked={i.reminder.enabled} onChange={(enabled) => void db.instructions.update(i.id, { reminder: { ...i.reminder, enabled } })} />)}</List></Section>}
     </Page>
   );
 }
 
-function FilePick({ onText, children, accept = '.json,application/json' }: { onText: (t: string) => void; children: ReactNode; accept?: string }) {
+function FilePick({ onText, children, accept = __NATIVE__ ? undefined : '.json,application/json' }: { onText: (t: string) => void; children: ReactNode; accept?: string }) {
   const ref = useRef<HTMLInputElement>(null);
   return <><Button className="w-full" icon={FolderOpen} onClick={() => ref.current?.click()}>{children}</Button><input ref={ref} type="file" hidden accept={accept} aria-label="Выбрать файл" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void f.text().then(onText); }} /></>;
 }
@@ -117,18 +119,26 @@ export function Backup() {
   const [error, setError] = useState('');
   const save = async () => {
     setBusy(true);
-    try { const blob = await exportBackup(protect ? pass : undefined); await saveFile(blob, `care-diary-backup-${toDateKey(new Date())}.json`); toast('Копия создана'); setPass(''); setAgain(''); } catch (e) { fail(e); } finally { setBusy(false); }
+    try { const blob = await exportBackup(protect ? pass : undefined); if (await saveFile(blob, `care-diary-backup-${toDateKey(new Date())}.json`)) { toast('Копия создана'); setPass(''); setAgain(''); } else await forgetLastExport(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   const restore = async (file: BackupFile, encrypted: boolean) => {
     if (!(await ask({ title: 'Восстановить копию?', text: `Копия от ${file.createdAt ? fmtDateTime(file.createdAt) : 'неизвестной даты'}. Все данные открытого профиля будут заменены.`, confirm: 'Заменить данные', danger: true }))) return;
     setBusy(true);
     try { await restoreBackup(file, encrypted); setLocked(null); setOpenPass(''); toast('Данные восстановлены'); } catch (e) { fail(e); } finally { setBusy(false); }
   };
+  const move = async () => { setBusy(true); try { if (await saveFile(await createTransfer(), `care-diary-perenos-${toDateKey(new Date())}.json`)) toast('Файл готов'); } catch (e) { fail(e); } finally { setBusy(false); } };
+  const moveIn = async (v: unknown) => {
+    try {
+      const f = await readTransfer(v);
+      if (!(await ask({ title: 'Перенести записи?', text: `В файле профилей: ${f.profiles.length}. Записи этих профилей на телефоне будут заменены.`, confirm: 'Перенести', danger: true }))) return;
+      await applyTransfer(f); window.location.hash = '/today'; window.location.reload();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось прочитать файл.'); }
+  };
   const open = async (parsed: unknown, password?: string) => {
     setError('');
     try { await restore(await readBackup(parsed, password), password !== undefined); } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось прочитать файл.'); }
   };
-  const read = (text: string) => { setError(''); setLocked(null); try { const v = parseJson(text); if (isEncrypted(v)) setLocked(v); else void open(v); } catch (e) { setError(e instanceof Error ? e.message : ''); } };
+  const read = (text: string) => { setError(''); setLocked(null); try { const v = parseJson(text); if (isEncrypted(v)) setLocked(v); else if (isTransfer(v)) void moveIn(v); else void open(v); } catch (e) { setError(e instanceof Error ? e.message : ''); } };
   const bad = protect && (pass.length < 8 || pass !== again);
   return (
     <Page title="Резервная копия" fallback="/settings">
@@ -138,6 +148,10 @@ export function Backup() {
         {protect && <><TextField label="Пароль" type="password" autoComplete="new-password" value={pass} onChange={setPass} hint="Не короче 8 символов" /><TextField label="Повторите пароль" type="password" autoComplete="new-password" value={again} onChange={setAgain} error={again && pass !== again ? 'Пароли не совпадают.' : undefined} /></>}
         <Button icon={protect ? LockKeyhole : Download} disabled={busy || bad} onClick={() => void save()}>{busy ? 'Подождите…' : 'Создать копию'}</Button>
       </Card>
+      <Section title={__NATIVE__ ? 'Все профили сразу' : 'Переезд в приложение для телефона'}><Card>
+        <p className="text-soft">{__NATIVE__ ? 'Один файл со всеми профилями, например для нового телефона.' : 'Сохраните все профили в один файл. На первом экране приложения нажмите «Перенести мои записи» и выберите его.'}</p>
+        <Button variant="secondary" className="mt-4 w-full" icon={FolderOutput} disabled={busy} onClick={() => void move()}>Сохранить всё для переноса</Button>
+      </Card></Section>
       <Section title="Восстановление"><Card className="grid gap-4">
         <p className="text-soft">Данные открытого профиля будут заменены данными из файла.</p>
         <FilePick onText={read}>Выбрать копию</FilePick>

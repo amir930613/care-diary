@@ -42,6 +42,12 @@ export async function exportBackup(password?: string, d: CareDB = db): Promise<B
   return new Blob([out], { type: 'application/json' });
 }
 
+/** The person closed the save window, so there is no new copy. */
+export async function forgetLastExport(d: CareDB = db): Promise<void> {
+  const last = (await d.backups.where('at').above('').last());
+  if (last?.kind === 'export') await d.backups.delete(last.id);
+}
+
 const isObj = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function parseJson(text: string): unknown {

@@ -26,6 +26,17 @@ await shot('public/icons/maskable-192.png', 192, 192, full(svg({ rx: 0, scale: 0
 await shot('public/icons/maskable-512.png', 512, 512, full(svg({ rx: 0, scale: 0.84 })), false);
 await shot('public/icons/badge-96.png', 96, 96, full(badge));
 
+// Icons of the Android and iPhone app.
+const front = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%"><g transform="translate(256 256) scale(.62) translate(-256 -252)">${shapes}</g></svg>`;
+for (const [d, k] of [['mdpi', 1], ['hdpi', 1.5], ['xhdpi', 2], ['xxhdpi', 3], ['xxxhdpi', 4]]) {
+  const dir = `android/app/src/main/res/mipmap-${d}`;
+  await shot(`${dir}/ic_launcher_foreground.png`, 108 * k, 108 * k, full(front));
+  await shot(`${dir}/ic_launcher.png`, 48 * k, 48 * k, full(svg()));
+  await shot(`${dir}/ic_launcher_round.png`, 48 * k, 48 * k, full(svg({ rx: 256, scale: 0.84 })));
+}
+await shot('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', 1024, 1024, full(svg({ rx: 0 })), false);
+for (const n of ['', '-1', '-2']) await shot(`ios/App/App/Assets.xcassets/Splash.imageset/splash-2732x2732${n}.png`, 2732, 2732, `<div style="height:100vh;display:grid;place-items:center;background:#1C252D"><div style="width:420px;height:420px">${svg()}</div></div>`, false);
+
 // Portrait iPhone screens: CSS width, CSS height, pixel ratio.
 const phones = [[440, 956, 3], [402, 874, 3], [430, 932, 3], [393, 852, 3], [428, 926, 3], [390, 844, 3], [375, 812, 3], [414, 896, 3], [414, 896, 2], [375, 667, 2]];
 const links = [];
