@@ -13,8 +13,10 @@ export interface RegimenFile {
   drafts: { id: string; title: string; section: Section; sourceIds: string[]; productIds: string[] }[];
   /** primary = main picture, unless the user chose their own. replaces = id of an older picture from this file. */
   photos: { id: string; productId: string; kind: PhotoKind; data: string; caption?: string; primary?: boolean; replaces?: string }[];
+  /** Entries dropped from the list. Anything the user confirmed, identified or used stays. */
+  retire?: { products: string[]; drafts: string[] };
 }
-export interface ImportResult { sources: number; drafts: number; photos: number; kept: number; sellers: number }
+export interface ImportResult { sources: number; drafts: number; photos: number; kept: number; sellers: number; retired: number }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -38,6 +40,7 @@ export function validateRegimen(v: unknown): RegimenFile {
   }
   if (!(products as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && (p.seller === undefined || isSeller(p.seller)))) return fail('повреждён список средств');
   if (!(photos as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && typeof p.productId === 'string' && typeof p.data === 'string')) return fail('повреждены фотографии');
+  if (v.retire !== undefined && !(isObj(v.retire) && strings(v.retire.products) && strings(v.retire.drafts))) return fail('повреждён список удаляемых записей');
   return v as unknown as RegimenFile;
 }
 
@@ -48,10 +51,10 @@ export function validateRegimen(v: unknown): RegimenFile {
 export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<ImportResult> {
   const blobs = file.photos.map((p) => ({ ...p, blob: dataUrlToBlob(p.data) }));
   const now = new Date().toISOString();
-  const res: ImportResult = { sources: file.sources.length, drafts: 0, photos: 0, kept: 0, sellers: 0 };
+  const res: ImportResult = { sources: file.sources.length, drafts: 0, photos: 0, kept: 0, sellers: 0, retired: 0 };
   const fromFile = new Set(file.photos.flatMap((p) => (p.replaces ? [p.id, p.replaces] : [p.id])));
 
-  await d.transaction('rw', [d.products, d.photos, d.sources, d.instructions], async () => {
+  await d.transaction('rw', [d.products, d.photos, d.sources, d.instructions, d.logs, d.versions], async () => {
     for (const { id, ...patch } of file.products) {
       const p = await d.products.get(id);
       if (!p) continue;
@@ -82,6 +85,19 @@ export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<
       const row: Photo = { id: p.id || uid(), owner: 'product', ownerId: p.productId, kind: p.kind, blob: p.blob, createdAt: now, primary, caption: p.caption };
       await d.photos.add(row);
       res.photos++;
+    }
+    for (const id of file.retire?.drafts ?? []) {
+      const i = await d.instructions.get(id);
+      const used = (await d.logs.where('instructionId').equals(id).count()) + (await d.versions.where('instructionId').equals(id).count());
+      if (i && i.status === 'needs' && !i.confirmed && !used) await d.instructions.delete(id);
+    }
+    const left = await d.instructions.toArray();
+    for (const id of file.retire?.products ?? []) {
+      const p = await d.products.get(id);
+      const photo = await d.photos.where('[owner+ownerId]').equals(['product', id]).count();
+      if (p?.identity !== 'unresolved' || photo || p.notes || Object.keys(p.stock).length || left.some((i) => i.productIds.includes(id))) continue;
+      await d.products.delete(id);
+      res.retired++;
     }
   });
   return res;

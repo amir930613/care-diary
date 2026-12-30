@@ -59,6 +59,23 @@ test('an updated file replaces its own pictures and keeps the user\'s', async ()
   expect(() => validateRegimen(bad)).toThrow(/список средств/);
 });
 
+test('retired entries go away only when the user has not used them', async () => {
+  const file = () => { const f = regimen(); f.drafts = f.drafts.filter((x) => x.id !== 'i2'); f.sources[1]!.productIds = []; f.retire = { products: ['unknown12'], drafts: ['i2'] }; return f; };
+  const d = freshDb();
+  await importRegimen(regimen(), d);
+  await importRegimen(validateRegimen(file()), d);
+  expect(await d.products.get('unknown12')).toBeUndefined();
+  expect(await d.instructions.get('i2')).toBeUndefined();
+  expect(await d.sources.get('s2')).toBeDefined();
+  const used = freshDb();
+  await importRegimen(regimen(), used);
+  await used.products.update('unknown12', { name: 'Опознано', identity: 'known' });
+  await setInstructionStatus('i2', 'confirmed', confirmed({ productIds: ['unknown12'] }), used);
+  await importRegimen(file(), used);
+  expect((await used.products.get('unknown12'))?.name).toBe('Опознано');
+  expect((await used.instructions.get('i2'))?.status).toBe('confirmed');
+});
+
 test('broken files are rejected and change nothing', async () => {
   for (const bad of [null, {}, { format: 'x' }, { ...regimen(), version: 2 }, { ...regimen(), sources: [{}] }]) expect(() => validateRegimen(bad)).toThrow(/Файл схемы/);
   const d = freshDb();
