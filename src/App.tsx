@@ -104,13 +104,13 @@ function Shell() {
       </main>
       <div className="no-print fixed inset-x-0 bottom-0 z-30">
         <div className="mx-auto grid max-w-[640px] gap-2 px-3 pb-2"><UpdateHost /><TimerHost /></div>
-        {!FOCUS.includes(head) && <nav aria-label="Основные разделы" className="border-t border-line bg-bg/88 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
+        {!FOCUS.includes(head) && <nav aria-label="Основные разделы" className="border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
           <ul className="mx-auto flex max-w-[640px] px-1.5">
             {TABS.map(({ path: to, label, icon: Icon, owns }) => {
               const on = owns.includes(head);
               return (
-                <li key={to} className="flex-1"><button type="button" aria-current={on ? 'page' : undefined} onClick={() => { if (path === to) window.scrollTo({ top: 0, behavior: 'smooth' }); else go(to); }} className={cx('relative flex h-[60px] w-full flex-col items-center justify-center gap-1 text-[11.5px] font-medium transition-colors', on ? 'text-green' : 'text-soft')}>
-                  <span className="relative grid h-7 w-14 place-items-center">{on && <motion.span layoutId="tab" className="absolute inset-0 rounded-full bg-mist" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />}<Icon size={22} strokeWidth={on ? 2.1 : 1.7} className="relative" aria-hidden /></span>{label}
+                <li key={to} className="flex-1"><button type="button" aria-current={on ? 'page' : undefined} onClick={() => { if (path === to) window.scrollTo({ top: 0, behavior: 'smooth' }); else go(to); }} className={cx('relative flex h-[60px] w-full flex-col items-center justify-center gap-1 text-[11.5px] font-semibold transition-colors', on ? 'text-ink' : 'text-soft')}>
+                  <span className="relative grid h-7 w-14 place-items-center">{on && <motion.span layoutId="tab" className="absolute inset-0 rounded-2xl bg-green" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />}<Icon size={22} strokeWidth={on ? 2.1 : 1.7} className={cx('relative', on && 'text-on-green')} aria-hidden /></span>{label}
                 </button></li>
               );
             })}

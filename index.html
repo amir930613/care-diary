@@ -8,7 +8,7 @@
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
     <meta name="format-detection" content="telephone=no" />
-    <meta name="theme-color" content="#F7F6F0" />
+    <meta name="theme-color" content="#1C252D" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Уход" />
@@ -43,7 +43,6 @@
         try { t = JSON.parse(localStorage.getItem('cd:theme')) || 'system'; } catch (e) {}
         var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark', dark);
-        document.querySelector('meta[name=theme-color]').content = dark ? '#111714' : '#F7F6F0';
       })();
     </script>
   </head>

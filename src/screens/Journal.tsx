@@ -18,7 +18,7 @@ const FACES = [Angry, Frown, Meh, Smile, Laugh];
 function Faces({ value, onPick }: { value?: number; onPick: (v: number) => void }) {
   return (
     <div className="grid grid-cols-5 gap-1">{FACES.map((F, i) => { const on = value === i + 1; return (
-      <button key={i} type="button" aria-pressed={on} onClick={() => onPick(i + 1)} className="flex flex-col items-center gap-1.5 rounded-2xl py-1 active:scale-95"><span className={cx('grid size-12 place-items-center rounded-full transition', on ? 'bg-green text-on-green' : 'bg-sunken text-soft')}><F size={26} strokeWidth={1.6} aria-hidden /></span><span className={cx('text-[12px]', on ? 'font-semibold' : 'text-soft')}>{WELLBEING[i]}</span></button>
+      <button key={i} type="button" aria-pressed={on} onClick={() => onPick(i + 1)} className="flex flex-col items-center gap-1.5 rounded-2xl py-1 active:scale-95"><span className={cx('grid size-12 place-items-center rounded-full transition', on ? 'bg-green text-on-green' : 'bg-sunken text-soft')}><F size={26} strokeWidth={1.6} aria-hidden /></span><span className={cx('text-[12px] max-[374px]:text-[10.5px] max-[374px]:tracking-tight', on ? 'font-semibold' : 'text-soft')}>{WELLBEING[i]}</span></button>
     ); })}</div>
   );
 }

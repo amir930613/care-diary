@@ -52,4 +52,4 @@ Add a new `this.version(n + 1)` in `db.ts` and never edit a released one. If the
 
 ## Font licence
 
-Golos Text, SIL Open Font License 1.1, see `src/assets/fonts/OFL.txt`.
+Montserrat and Lora on screen, Golos Text in the PDF. All under the SIL Open Font License 1.1, see `src/assets/fonts/OFL.txt`.

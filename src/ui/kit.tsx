@@ -16,7 +16,7 @@ const VARIANT: Record<Variant, string> = {
 export function Button({ variant = 'primary', icon: Icon, className, children, small, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; icon?: LucideIcon; small?: boolean }) {
   return (
     <button type="button" {...p} className={cx('inline-flex items-center justify-center gap-2 font-semibold transition active:scale-[.97] disabled:pointer-events-none disabled:opacity-45',
-      small ? 'min-h-11 rounded-[14px] px-3.5 text-sm' : 'min-h-[50px] rounded-2xl px-5 text-base', VARIANT[variant], className)}>
+      small ? 'min-h-11 rounded-2xl px-3.5 text-sm' : 'min-h-[50px] rounded-2xl px-5 text-base', VARIANT[variant], className)}>
       {Icon && <Icon size={small ? 17 : 19} strokeWidth={2} aria-hidden />}{children}
     </button>
   );
@@ -46,8 +46,8 @@ export function Section({ title, action, children, className }: { title: string;
 export function Page({ title, fallback, action, children, onBack, footer }: { title: string; fallback: string; action?: ReactNode; children: ReactNode; onBack?: () => void; footer?: ReactNode }) {
   return (
     <div className="page-in">
-      <header className="no-print sticky top-0 z-30 -mx-4 mb-2 bg-bg/92 px-2 pt-safe backdrop-blur-md sm:-mx-6 sm:px-4">
-        <div className="flex min-h-13 items-center gap-1 pb-1">
+      <header className="no-print sticky top-0 z-30 -mx-4 mb-4 bar px-2 pt-safe sm:-mx-6 sm:px-4">
+        <div className="flex min-h-13 items-center gap-1">
           <IconButton icon={ChevronLeft} label="Назад" onClick={onBack ?? (() => back(fallback))} />
           <h1 tabIndex={-1} className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h1>
           {action}
@@ -65,11 +65,12 @@ export const Fold = ({ title, children, open }: { title: string; children: React
     <div className="px-4 pb-4">{children}</div>
   </details>
 );
-export function TabHeader({ title, sub, action }: { title: string; sub?: ReactNode; action?: ReactNode }) {
+export function TabHeader({ title, sub, action, children }: { title: string; sub?: ReactNode; action?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="flex items-end justify-between gap-3 px-1 pt-safe pb-4">
-      <div className="min-w-0 pt-3"><h1 tabIndex={-1} className="text-2xl leading-tight font-semibold tracking-[-0.022em]">{title}</h1>{sub && <p className="mt-0.5 text-soft">{sub}</p>}</div>
-      {action}
+    <header className="bar -mx-4 mb-5 px-5 pt-safe pb-5 sm:-mx-6 sm:px-7">
+      <div className="flex items-end justify-between gap-3"><div className="min-w-0 pt-3"><h1 tabIndex={-1} className="text-2xl leading-tight font-semibold ">{title}</h1>{sub && <p className="mt-0.5 text-soft">{sub}</p>}</div>
+      {action}</div>
+      {children}
     </header>
   );
 }
@@ -134,7 +135,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
 export function Chip({ on, onClick, children, disabled }: { on: boolean; onClick: () => void; children: ReactNode; disabled?: boolean }) {
   return (
     <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}
-      className={cx('min-h-11 rounded-full px-4 text-sm font-medium transition active:scale-95 disabled:opacity-45', on ? 'bg-green text-on-green' : 'bg-sunken text-ink')}>{children}</button>
+      className={cx('min-h-11 rounded-2xl px-4 text-sm font-medium transition active:scale-95 disabled:opacity-45', on ? 'bg-green text-on-green' : 'bg-sunken text-ink')}>{children}</button>
   );
 }
 
@@ -155,7 +156,7 @@ export function Stepper({ value, onChange, step, min, max, label, suffix, start 
 
 const STATUS_STYLE: Record<InstructionStatus, string> = { needs: 'bg-clay-bg text-clay', confirmed: 'bg-mist text-green', paused: 'bg-beige text-ink', cancelled: 'bg-sunken text-soft' };
 export const StatusBadge = ({ status }: { status: InstructionStatus }) => (
-  <span className={cx('inline-flex items-center rounded-full px-2.5 py-1 text-xs leading-none font-medium', STATUS_STYLE[status])}>{STATUS_LABEL[status]}</span>
+  <span className={cx('inline-flex items-center rounded-xl px-2.5 py-1 text-xs leading-none font-medium', STATUS_STYLE[status])}>{STATUS_LABEL[status]}</span>
 );
 
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {

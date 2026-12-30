@@ -36,10 +36,11 @@ export function Today() {
 
   return (
     <>
-      <TabHeader title="Сегодня" sub={`${fmtWeekday(today)}, ${fmtDay(today)}`} action={<button type="button" onClick={() => go('/profiles')} aria-label={`Профиль: ${reg.settings.personName ?? 'без имени'}`} className="flex min-h-11 max-w-[46%] items-center gap-2 rounded-full bg-surface py-1 pr-3.5 pl-1 text-sm font-medium shadow-card transition active:scale-95"><ProfileIcon birth={reg.settings.personBirthDate} className="size-9" /><span className="truncate">{reg.settings.personName}</span></button>} />
+      <TabHeader title="Сегодня" sub={`${fmtWeekday(today)}, ${fmtDay(today)}`} action={<button type="button" onClick={() => go('/profiles')} aria-label={`Профиль: ${reg.settings.personName ?? 'без имени'}`} className="flex min-h-11 max-w-[46%] items-center gap-2 rounded-full bg-surface py-1 pr-3.5 pl-1 text-sm font-medium shadow-card transition active:scale-95"><ProfileIcon birth={reg.settings.personBirthDate} className="size-9" /><span className="truncate">{reg.settings.personName}</span></button>}>
+        {t.total > 0 && <DayBar done={t.done} total={t.total} left={t.pending} />}
+      </TabHeader>
 
       {t.total > 0 ? <>
-        <DayBar done={t.done} total={t.total} left={t.pending} />
         {groups.map((g) => <Group key={g.key} title={PERIOD_LABEL[g.key]} tasks={g.tasks} now={now} mark={marks[g.key]} />)}
       </> : !used.length ? (
         <Card className="px-6 py-8 text-center">
@@ -66,7 +67,7 @@ export function Today() {
 
 function DayBar({ done, total, left }: { done: number; total: number; left: number }) {
   return (
-    <div role="img" aria-label={`Выполнено ${done} из ${total}`} className="px-1">
+    <div role="img" aria-label={`Выполнено ${done} из ${total}`} className="mt-5">
       <p aria-hidden className="mb-2 flex items-baseline justify-between"><span className="font-medium">{left ? `Осталось ${left}` : 'На сегодня всё'}</span><span className="nums text-sm text-soft">{done} из {total}</span></p>
       <div aria-hidden className="h-2 overflow-hidden rounded-full bg-mist"><motion.div className="h-full rounded-full bg-green" initial={false} animate={{ width: `${(done / total) * 100}%` }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} /></div>
     </div>
@@ -90,7 +91,7 @@ function Group({ title, tasks, now, mark }: { title: string; tasks: Task[]; now:
   }
   return (
     <section className="mt-6">
-      <h2 className="mb-2.5 flex items-baseline gap-2.5 px-1 text-lg font-semibold">{title}{mark && <span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium', mark === 'now' ? 'bg-green text-on-green' : mark === 'late' ? 'bg-clay-bg text-clay' : 'bg-mist text-green')}>{{ now: 'сейчас', late: 'не отмечено', next: 'дальше' }[mark]}</span>}</h2>
+      <h2 className="mb-2.5 flex items-baseline gap-2.5 px-1 text-lg font-semibold">{title}{mark && <span className={cx('rounded-xl px-2 py-0.5 font-sans text-xs font-medium', mark === 'now' ? 'bg-green text-on-green' : mark === 'late' ? 'bg-clay-bg text-clay' : 'bg-mist text-green')}>{{ now: 'сейчас', late: 'не отмечено', next: 'дальше' }[mark]}</span>}</h2>
       <ul className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{tasks.map((t) => <TaskCard key={t.id} task={t} now={now} calm={!due} />)}</ul>
       {due && waiting.length > 1 && <Button variant="secondary" className="mt-2.5 w-full" icon={CheckCheck} onClick={() => void all()}>Отметить всё: {waiting.length}</Button>}
     </section>
