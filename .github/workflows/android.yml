@@ -34,6 +34,7 @@ jobs:
           git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" out-android
   device:
     needs: build
+    strategy: { fail-fast: false, matrix: { part: [sleep, use] } }
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -53,14 +54,14 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          script: node scripts/android-check.mjs out/app-debug.apk
+          script: node scripts/android-check.mjs out/app-debug.apk ${{ matrix.part }}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: device-check, path: device-check, retention-days: 7 }
+        with: { name: 'device-${{ matrix.part }}', path: device-check, retention-days: 7 }
       # Leaves the result in a branch of one commit, each job in its own branch.
       - if: always()
         env: { TOKEN: '${{ github.token }}' }
         run: |
           mkdir -p /tmp/res && cp -R device-check/* /tmp/res/ || true
-          cd /tmp/res && git init -q -b out-device && git add -A && git -c user.name=build -c user.email=build@localhost commit -qm "Build ${{ github.sha }}"
-          git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" out-device
+          cd /tmp/res && git init -q -b out-device-${{ matrix.part }} && git add -A && git -c user.name=build -c user.email=build@localhost commit -qm "Build ${{ github.sha }}"
+          git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" out-device-${{ matrix.part }}

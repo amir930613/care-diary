@@ -119,7 +119,7 @@ export function ProfileSetup({ s }: { s: Settings }) {
   };
   const cancel = async () => { try { const back = others[0]; const me = (await listProfiles()).find((p) => p.active); if (me) await deleteProfile(me.id); if (back) openProfile(back.id); } catch (e) { fail(e); } };
   return (
-    <main className="mx-auto min-h-dvh max-w-[520px] px-4 pt-[max(36px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
+    <main className="mx-auto min-h-dvh max-w-[520px] px-4 pt-[calc(env(safe-area-inset-top)+28px)] pb-[max(24px,env(safe-area-inset-bottom))]">
       <form noValidate onSubmit={(e) => { e.preventDefault(); next(); }}>
         {step === 'who' ? <>
           <div className="px-1">

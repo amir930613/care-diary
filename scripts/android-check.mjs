@@ -27,7 +27,8 @@ async function web() {
   return p;
 }
 
-const apk = process.argv[2];
+// «sleep» checks the reminder on a sleeping phone, «use» everything else.
+const apk = process.argv[2], PART = process.argv[3];
 console.log(adb('install', '-r', apk).trim());
 const asked = sh(`dumpsys package ${PKG}`);
 check(!/android\.permission\.INTERNET/.test(asked), 'the app does not ask for the internet');
@@ -64,6 +65,7 @@ check(planned > 20, `reminders are planned ahead (${planned})`);
 await p.evaluate(() => { location.hash = '/today'; });
 await sleep(1); shot('5-today');
 
+if (PART !== 'use') {
 sh('input keyevent HOME'); await sleep(2);
 quiet(`am kill ${PKG}`); await sleep(1);
 if (pid()) quiet(`run-as ${PKG} kill ${pid()}`);
@@ -81,17 +83,21 @@ quiet('dumpsys deviceidle unforce'); quiet('dumpsys battery reset');
 sh('input keyevent WAKEUP'); quiet('wm dismiss-keyguard'); await sleep(1);
 sh('cmd statusbar expand-notifications'); await sleep(2); shot('6-notification'); sh('cmd statusbar collapse');
 
+}
 start(); await sleep(5);
 p = await web();
 await p.evaluate(() => { location.hash = '/today'; });
 await p.getByRole('button', { name: /^Отметить всё/ }).first().click();
 await sleep(2); shot('7-marked');
+if (PART !== 'sleep') {
 await p.evaluate(() => { location.hash = '/backup'; });
 await p.getByRole('button', { name: 'Создать копию' }).click();
 await sleep(4); shot('8-save-window');
 check(/documentsui/.test(sh('dumpsys activity activities | grep -i resumed')), 'the save window opens');
 const alive = pid();
+quiet('logcat -c');
 sh('input keyevent BACK'); await sleep(3); shot('8b-cancelled');
+if (pid() !== alive) console.log(`  the process ended: ${alive} → ${pid()}\n${quiet('logcat -d').split('\n').filter((l) => /AndroidRuntime|FATAL|dnevnik|am_crash|ActivityManager|Capacitor/.test(l)).slice(-60).join('\n')}`);
 check(pid() === alive && /MainActivity/.test(sh('dumpsys activity activities | grep -i resumed')), 'cancelling the save window returns to the diary');
 p = await web();
 check(!(await p.getByText('Копия создана').first().isVisible()), 'no copy is reported when saving was cancelled');
@@ -112,4 +118,5 @@ start(); await sleep(8);
 p = await web();
 check(await p.getByRole('img', { name: /^Выполнено [1-9]/ }).isVisible(), 'the records stay after a restart');
 shot('9-after-restart');
+}
 await device.close();
