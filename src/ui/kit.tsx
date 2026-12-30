@@ -1,0 +1,196 @@
+import { ChevronLeft, ChevronRight, Minus, Plus, X, type LucideIcon } from 'lucide-react';
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { STATUS_LABEL } from '../lib/labels';
+import { back, go } from '../lib/router';
+import type { InstructionStatus } from '../lib/types';
+
+export const cx = (...c: (string | false | null | undefined)[]): string => c.filter(Boolean).join(' ');
+
+type Variant = 'primary' | 'secondary' | 'quiet' | 'danger';
+const VARIANT: Record<Variant, string> = {
+  primary: 'bg-green text-on-green',
+  secondary: 'bg-mist text-green',
+  quiet: 'text-green',
+  danger: 'bg-red-bg text-red',
+};
+export function Button({ variant = 'primary', icon: Icon, className, children, small, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; icon?: LucideIcon; small?: boolean }) {
+  return (
+    <button type="button" {...p} className={cx('inline-flex items-center justify-center gap-2 font-semibold transition active:scale-[.97] disabled:pointer-events-none disabled:opacity-45',
+      small ? 'min-h-11 rounded-[14px] px-3.5 text-sm' : 'min-h-[50px] rounded-2xl px-5 text-base', VARIANT[variant], className)}>
+      {Icon && <Icon size={small ? 17 : 19} strokeWidth={2} aria-hidden />}{children}
+    </button>
+  );
+}
+export function IconButton({ icon: Icon, label, className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon; label: string }) {
+  return (
+    <button type="button" aria-label={label} title={label} {...p} className={cx('grid size-11 shrink-0 place-items-center rounded-full text-green transition hover:bg-mist active:scale-90 disabled:opacity-35', className)}>
+      <Icon size={21} strokeWidth={1.9} aria-hidden />
+    </button>
+  );
+}
+
+export const Card = ({ className, children }: { className?: string; children: ReactNode }) => (
+  <section className={cx('rounded-card bg-surface p-5 shadow-card', className)}>{children}</section>
+);
+
+export function Section({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cx('mt-8', className)}>
+      <div className="mb-3 flex min-h-7 items-center justify-between gap-3 px-1"><h2 className="text-lg font-semibold">{title}</h2>{action}</div>
+      {children}
+    </section>
+  );
+}
+
+/** Screen opened on top of a tab. */
+export function Page({ title, fallback, action, children }: { title: string; fallback: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="page-in">
+      <header className="no-print sticky top-0 z-30 -mx-4 mb-2 bg-bg/92 px-2 pt-safe backdrop-blur-md sm:-mx-6 sm:px-4">
+        <div className="flex min-h-13 items-center gap-1 pb-1">
+          <IconButton icon={ChevronLeft} label="Назад" onClick={() => back(fallback)} />
+          <h1 tabIndex={-1} className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h1>
+          {action}
+        </div>
+      </header>
+      {children}
+    </div>
+  );
+}
+export function TabHeader({ title, sub, action }: { title: string; sub?: ReactNode; action?: ReactNode }) {
+  return (
+    <header className="flex items-end justify-between gap-3 px-1 pt-safe pb-4">
+      <div className="min-w-0 pt-3"><h1 tabIndex={-1} className="text-2xl leading-tight font-semibold tracking-[-0.022em]">{title}</h1>{sub && <p className="mt-0.5 text-soft">{sub}</p>}</div>
+      {action}
+    </header>
+  );
+}
+
+export const List = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <div className={cx('divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card', className)}>{children}</div>
+);
+export function Row({ icon: Icon, title, sub, to, onClick, end, danger }: { icon?: LucideIcon; title: ReactNode; sub?: ReactNode; to?: string; onClick?: () => void; end?: ReactNode; danger?: boolean }) {
+  const inner = (
+    <>
+      {Icon && <Icon size={21} strokeWidth={1.8} className={cx('shrink-0', danger ? 'text-red' : 'text-green')} aria-hidden />}
+      <span className="min-w-0 flex-1"><span className={cx('block font-medium', danger && 'text-red')}>{title}</span>{sub && <span className="block text-sm text-soft">{sub}</span>}</span>
+      {end}{(to || onClick) && !end && <ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />}
+    </>
+  );
+  const cls = 'flex min-h-14 w-full items-center gap-3.5 px-4 py-3 text-left';
+  if (!to && !onClick) return <div className={cls}>{inner}</div>;
+  return <button type="button" className={cx(cls, 'transition active:bg-sunken')} onClick={() => (to ? go(to) : onClick?.())}>{inner}</button>;
+}
+
+export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string; children: (p: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }) => ReactNode }) {
+  const id = useId();
+  const note = error ?? hint;
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
+      {children({ id, ...(error ? { 'aria-invalid': true as const } : {}), ...(note ? { 'aria-describedby': `${id}-n` } : {}) })}
+      {note && <p id={`${id}-n`} className={cx('mt-1.5 text-sm', error ? 'text-red' : 'text-soft')}>{note}</p>}
+    </div>
+  );
+}
+type FieldBits = { label: string; hint?: ReactNode; error?: string };
+export function TextField({ label, hint, error, value, onChange, ...p }: FieldBits & { value: string; onChange: (v: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'>) {
+  return <Field label={label} hint={hint} error={error}>{(a) => <input autoComplete="off" {...p} {...a} className="field" value={value} onChange={(e) => onChange(e.target.value)} />}</Field>;
+}
+export function TextArea({ label, hint, error, value, onChange, ...p }: FieldBits & { value: string; onChange: (v: string) => void } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange' | 'value'>) {
+  return <Field label={label} hint={hint} error={error}>{(a) => <textarea rows={3} {...p} {...a} className="field resize-y" value={value} onChange={(e) => onChange(e.target.value)} />}</Field>;
+}
+
+export function Switch({ checked, onChange, label, sub, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; sub?: ReactNode; disabled?: boolean }) {
+  return (
+    <label className={cx('flex min-h-14 items-center gap-4 px-4 py-3', disabled ? 'opacity-50' : 'cursor-pointer')}>
+      <span className="min-w-0 flex-1"><span className="block font-medium">{label}</span>{sub && <span className="block text-sm text-soft">{sub}</span>}</span>
+      <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span aria-hidden className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-green', checked ? 'bg-green' : 'bg-faint/45')}>
+        <span className={cx('absolute top-[2px] left-[2px] size-[27px] rounded-full bg-surface shadow-md transition-transform duration-200', checked && 'translate-x-5')} />
+      </span>
+    </label>
+  );
+}
+
+export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex rounded-2xl bg-sunken p-1">
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
+          className={cx('min-h-10 flex-1 rounded-xl px-2 text-sm font-medium transition', o.value === value ? 'bg-surface text-green shadow-sm dark:bg-mist' : 'text-soft')}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+export function Chip({ on, onClick, children, disabled }: { on: boolean; onClick: () => void; children: ReactNode; disabled?: boolean }) {
+  return (
+    <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}
+      className={cx('min-h-11 rounded-full px-4 text-sm font-medium transition active:scale-95 disabled:opacity-45', on ? 'bg-green text-on-green' : 'bg-sunken text-ink')}>{children}</button>
+  );
+}
+
+export function Stepper({ value, onChange, step, min, max, label, suffix, start }: { value?: number; onChange: (v?: number) => void; step: number; min: number; max: number; label: string; suffix: string; start: number }) {
+  const set = (v: number) => onChange(Math.min(max, Math.max(min, Math.round(v * 10) / 10)));
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="font-medium">{label}</span>
+      <div className="flex items-center gap-1">
+        {value !== undefined && <IconButton icon={X} label={`${label}: очистить`} className="text-faint" onClick={() => onChange(undefined)} />}
+        <IconButton icon={Minus} label={`${label}: меньше`} className="bg-sunken" onClick={() => set(value === undefined ? start : value - step)} />
+        <output className="nums min-w-[72px] text-center font-semibold">{value === undefined ? '–' : `${value.toLocaleString('ru-RU')} ${suffix}`}</output>
+        <IconButton icon={Plus} label={`${label}: больше`} className="bg-sunken" onClick={() => set(value === undefined ? start : value + step)} />
+      </div>
+    </div>
+  );
+}
+
+const STATUS_STYLE: Record<InstructionStatus, string> = { needs: 'bg-clay-bg text-clay', confirmed: 'bg-mist text-green', paused: 'bg-beige text-ink', cancelled: 'bg-sunken text-soft' };
+export const StatusBadge = ({ status }: { status: InstructionStatus }) => (
+  <span className={cx('inline-flex items-center rounded-full px-2.5 py-1 text-xs leading-none font-medium', STATUS_STYLE[status])}>{STATUS_LABEL[status]}</span>
+);
+
+export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const d = ref.current;
+    if (!d || !open) return;
+    if (!d.open) d.showModal();
+    document.documentElement.style.overflow = 'hidden';
+    return () => { document.documentElement.style.overflow = ''; if (d.open) d.close(); };
+  }, [open]);
+  if (!open) return null;
+  return (
+    <dialog ref={ref} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="sheet-in m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[28px] bg-surface p-0 shadow-up sm:mx-auto sm:mb-auto sm:max-w-[520px] sm:rounded-[28px]">
+      <div className="px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
+        <div aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-line sm:hidden" />
+        <div className="mb-3 flex items-center justify-between gap-3"><h2 id={titleId} className="text-xl font-semibold">{title}</h2><IconButton icon={X} label="Закрыть" onClick={onClose} className="-mr-2" /></div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+export function Empty({ icon: Icon, title, text, action }: { icon: LucideIcon; title: string; text: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center px-6 py-12 text-center">
+      <span className="mb-4 grid size-16 place-items-center rounded-full bg-mist text-green"><Icon size={27} strokeWidth={1.6} aria-hidden /></span>
+      <h2 className="text-lg font-semibold">{title}</h2><p className="mt-1.5 max-w-[34ch] text-soft">{text}</p>{action && <div className="mt-5">{action}</div>}
+    </div>
+  );
+}
+export const Notice = ({ icon: Icon, children, tone = 'clay' }: { icon?: LucideIcon; children: ReactNode; tone?: 'clay' | 'red' | 'mist' }) => (
+  <div className={cx('flex gap-3 rounded-2xl px-4 py-3.5 text-sm', tone === 'clay' ? 'bg-clay-bg text-clay' : tone === 'red' ? 'bg-red-bg text-red' : 'bg-mist text-green')}>
+    {Icon && <Icon size={19} strokeWidth={1.9} className="mt-px shrink-0" aria-hidden />}<div className="min-w-0 flex-1">{children}</div>
+  </div>
+);
+/** Label and value pairs. */
+export function Facts({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="divide-y divide-line">
+      {rows.map(([k, v]) => <div key={k} className="grid grid-cols-[minmax(0,42%)_1fr] gap-3 py-2.5 text-sm"><dt className="text-soft">{k}</dt><dd className="font-medium break-words whitespace-pre-line">{v}</dd></div>)}
+    </dl>
+  );
+}

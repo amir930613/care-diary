@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-standalone/
+test-results/
+playwright-report/
+# Private data must never reach version control
+private/
+*.private.json
+*-backup-*.json
+.env*
+.wrangler/

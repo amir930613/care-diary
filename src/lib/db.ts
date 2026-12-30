@@ -1,0 +1,67 @@
+import Dexie, { type EntityTable, type Transaction } from 'dexie';
+import { seedProducts } from './catalog';
+import type {
+  BackupMeta, Instruction, InstructionVersion, JournalEntry, Photo, PrepRun, Product, Settings, SourceRecord, TaskLog, Timer,
+} from './types';
+
+export const DEFAULT_SETTINGS: Settings = {
+  id: 'main',
+  periodTimes: { morning: '09:00', afternoon: '13:00', evening: '20:00' },
+  onboarded: false,
+  remindersEnabled: true,
+  soundEnabled: false,
+  showNamesInNotifications: false,
+  snoozeMinutes: 10,
+  stockReminders: true,
+};
+
+export class CareDB extends Dexie {
+  products!: EntityTable<Product, 'id'>;
+  photos!: EntityTable<Photo, 'id'>;
+  sources!: EntityTable<SourceRecord, 'id'>;
+  instructions!: EntityTable<Instruction, 'id'>;
+  versions!: EntityTable<InstructionVersion, 'id'>;
+  logs!: EntityTable<TaskLog, 'id'>;
+  journal!: EntityTable<JournalEntry, 'id'>;
+  prepRuns!: EntityTable<PrepRun, 'id'>;
+  timers!: EntityTable<Timer, 'id'>;
+  settings!: EntityTable<Settings, 'id'>;
+  backups!: EntityTable<BackupMeta, 'id'>;
+
+  constructor(name = 'care-diary') {
+    super(name);
+    /*
+     * Migrations: never edit a released version. Append `this.version(n + 1).stores({...changed}).upgrade(tx => …)`.
+     * Dexie runs every missing step in order. Backup files have their own version, see backup.ts.
+     */
+    this.version(1).stores({
+      products: 'id, order',
+      photos: 'id, [owner+ownerId], ownerId',
+      sources: 'id, order',
+      instructions: 'id, order, status',
+      versions: 'id, instructionId, at',
+      logs: 'id, date, instructionId',
+      journal: 'id, date',
+      prepRuns: 'id, instructionId, at',
+      timers: 'id, endsAt',
+      settings: 'id',
+      backups: 'id, at',
+    });
+    this.on('populate', (tx: Transaction) => {
+      void tx.table('products').bulkAdd(seedProducts());
+      void tx.table('settings').add(DEFAULT_SETTINGS);
+    });
+  }
+}
+
+export const db = new CareDB();
+
+export async function getSettings(d: CareDB = db): Promise<Settings> {
+  const s = await d.settings.get('main');
+  return { ...DEFAULT_SETTINGS, ...s, periodTimes: { ...DEFAULT_SETTINGS.periodTimes, ...s?.periodTimes } };
+}
+export async function patchSettings(patch: Partial<Settings>, d: CareDB = db): Promise<void> {
+  await d.transaction('rw', d.settings, async () => {
+    await d.settings.put({ ...(await getSettings(d)), ...patch, id: 'main' });
+  });
+}

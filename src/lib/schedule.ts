@@ -1,0 +1,120 @@
+import { fromDateKey, minutesOf, toDateKey, toTimeKey } from './format';
+import type {
+  Confirmed, DateKey, Instruction, InstructionStatus, InstructionVersion, Period, Settings, TaskLog, TaskSnapshot, TimeKey,
+} from './types';
+
+export type TaskState = 'pending' | 'done' | 'skipped' | 'unmarked';
+
+export interface Task {
+  id: string;
+  date: DateKey;
+  instructionId: string;
+  slotId: string;
+  /** Planned time after a possible postponement. */
+  time: TimeKey;
+  snapshot: TaskSnapshot;
+  confirmed?: Confirmed;
+  state: TaskState;
+  log?: TaskLog;
+}
+
+export const taskId = (date: DateKey, instructionId: string, slotId: string): string => `${date}|${instructionId}|${slotId}`;
+
+export interface RegimenData {
+  instructions: Instruction[];
+  versions: InstructionVersion[];
+  settings: Pick<Settings, 'periodTimes'>;
+}
+
+interface Effective { status: InstructionStatus; confirmed?: Confirmed; firstActivation?: string }
+
+/**
+ * Regimen that was in force on a date. Past days use the append-only version history, so changing
+ * a confirmed instruction today never rewrites what was expected yesterday.
+ */
+function effectiveOn(ins: Instruction, versions: InstructionVersion[], date: DateKey, today: DateKey): Effective {
+  const own = versions.filter((v) => v.instructionId === ins.id).sort((a, b) => a.at.localeCompare(b.at));
+  const firstActivation = own.find((v) => v.status === 'confirmed')?.at;
+  if (date >= today) return { status: ins.status, confirmed: ins.confirmed, firstActivation };
+  const v = own.filter((x) => toDateKey(new Date(x.at)) <= date).at(-1);
+  return v ? { status: v.status, confirmed: v.confirmed, firstActivation } : { status: 'needs' };
+}
+
+export function isScheduledOn(c: Confirmed, date: DateKey): boolean {
+  if (date < c.startDate) return false;
+  if (c.endDate && date > c.endDate) return false;
+  return !c.weekdays.length || c.weekdays.includes(fromDateKey(date).getDay());
+}
+
+export function buildDay(date: DateKey, data: RegimenData, logs: TaskLog[], now: Date): Task[] {
+  const today = toDateKey(now);
+  const byId = new Map(logs.filter((l) => l.date === date).map((l) => [l.id, l]));
+  const tasks: Task[] = [];
+
+  for (const ins of data.instructions) {
+    const eff = effectiveOn(ins, data.versions, date, today);
+    const c = eff.confirmed;
+    // The only gate into the actionable schedule.
+    if (eff.status !== 'confirmed' || !c || !isScheduledOn(c, date)) continue;
+    for (const slot of c.slots) {
+      const id = taskId(date, ins.id, slot.id);
+      const log = byId.get(id);
+      const planned = slot.time ?? data.settings.periodTimes[slot.period];
+      // A slot that had already passed when the instruction was first activated was never missed.
+      if (!log && date < today && eff.firstActivation) {
+        const a = new Date(eff.firstActivation);
+        if (toDateKey(a) === date && planned < toTimeKey(a)) continue;
+      }
+      byId.delete(id);
+      tasks.push({
+        id, date, instructionId: ins.id, slotId: slot.id, confirmed: c, log,
+        time: log?.postponedTo ?? planned,
+        snapshot: log && log.status !== 'pending' ? log.snapshot : {
+          title: ins.title, productIds: c.productIds, dose: c.dose, route: c.route, period: slot.period,
+          external: c.external, regions: c.regions, time: planned,
+        },
+        state: stateOf(log, date < today),
+      });
+    }
+  }
+  // Records of instructions that were later paused, changed or cancelled stay in history.
+  for (const log of byId.values()) {
+    if (log.status === 'pending') continue;
+    tasks.push({
+      id: log.id, date, instructionId: log.instructionId, slotId: log.slotId, log,
+      time: log.snapshot.time, snapshot: log.snapshot, state: log.status,
+    });
+  }
+  return tasks.sort((a, b) => a.time.localeCompare(b.time) || a.snapshot.title.localeCompare(b.snapshot.title, 'ru'));
+}
+
+const stateOf = (log: TaskLog | undefined, past: boolean): TaskState =>
+  log && log.status !== 'pending' ? log.status : past ? 'unmarked' : 'pending';
+
+export interface Totals { total: number; done: number; skipped: number; unmarked: number; pending: number }
+export function totals(tasks: Task[]): Totals {
+  const t: Totals = { total: tasks.length, done: 0, skipped: 0, unmarked: 0, pending: 0 };
+  for (const x of tasks) t[x.state]++;
+  return t;
+}
+
+export type DayMark = 'none' | 'full' | 'partial' | 'skipped';
+export function dayMark(t: Totals): DayMark {
+  if (!t.total || (!t.done && !t.skipped && !t.unmarked)) return 'none';
+  if (t.done === t.total) return 'full';
+  if (t.done > 0) return 'partial';
+  return t.skipped ? 'skipped' : 'none';
+}
+
+export function nextTask(tasks: Task[]): Task | undefined {
+  return tasks.find((t) => t.state === 'pending');
+}
+
+export interface TaskGroup { key: Period | 'external'; tasks: Task[] }
+export function groupTasks(tasks: Task[]): TaskGroup[] {
+  const keys: TaskGroup['key'][] = ['morning', 'afternoon', 'evening', 'external'];
+  return keys.map((key) => ({ key, tasks: tasks.filter((t) => (t.snapshot.external ? 'external' : t.snapshot.period) === key) }));
+}
+
+export const isOverdue = (t: Task, now: Date): boolean =>
+  t.state === 'pending' && t.date === toDateKey(now) && minutesOf(t.time) < minutesOf(toTimeKey(now));

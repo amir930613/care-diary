@@ -1,0 +1,78 @@
+import { dataUrlToBlob } from './blobs';
+import { db, type CareDB } from './db';
+import { uid } from './format';
+import type { Instruction, Photo, PhotoKind, Product, Section, SourceRecord } from './types';
+
+/** The private file with the handwritten regimen. It is opened locally and never leaves the device. */
+export interface RegimenFile {
+  format: 'care-diary-regimen';
+  version: 1;
+  title: string;
+  products: (Pick<Product, 'id'> & Partial<Pick<Product, 'name' | 'ruName' | 'packagingText' | 'ingredients' | 'notes' | 'manufacturer'>>)[];
+  sources: SourceRecord[];
+  drafts: { id: string; title: string; section: Section; sourceIds: string[]; productIds: string[] }[];
+  photos: { id: string; productId: string; kind: PhotoKind; data: string }[];
+}
+export interface ImportResult { sources: number; drafts: number; photos: number; kept: number }
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const SECTIONS = ['morning', 'afternoon', 'evening', 'external', 'unresolved'];
+
+export function validateRegimen(v: unknown): RegimenFile {
+  const fail = (why: string): never => { throw new Error(`Файл схемы не подходит: ${why}.`); };
+  if (!isObj(v) || v.format !== 'care-diary-regimen') return fail('это другой тип файла');
+  if (v.version !== 1) return fail('версия не поддерживается');
+  const { products, sources, drafts, photos } = v;
+  if (![products, sources, drafts, photos].every(Array.isArray)) return fail('не хватает разделов');
+  for (const s of sources as unknown[]) {
+    if (!isObj(s) || typeof s.id !== 'string' || typeof s.title !== 'string' || typeof s.order !== 'number' || !SECTIONS.includes(String(s.section)) ||
+      !strings(s.productIds) || !strings(s.clarify) || !strings(s.regions) || !Array.isArray(s.fields) ||
+      !s.fields.every((f) => isObj(f) && typeof f.label === 'string' && typeof f.value === 'string')) return fail('повреждена запись источника');
+  }
+  for (const d of drafts as unknown[]) {
+    if (!isObj(d) || typeof d.id !== 'string' || typeof d.title !== 'string' || !SECTIONS.includes(String(d.section)) || !strings(d.sourceIds) || !strings(d.productIds)) return fail('повреждён черновик назначения');
+  }
+  if (!(products as unknown[]).every((p) => isObj(p) && typeof p.id === 'string')) return fail('повреждён список средств');
+  if (!(photos as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && typeof p.productId === 'string' && typeof p.data === 'string')) return fail('повреждены фотографии');
+  return v as unknown as RegimenFile;
+}
+
+/**
+ * Drafts are always created as «Требует подтверждения», whatever the file says.
+ * Importing again refreshes the transcription but keeps statuses, confirmations and user edits.
+ */
+export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<ImportResult> {
+  const blobs = file.photos.map((p) => ({ ...p, blob: dataUrlToBlob(p.data) }));
+  const now = new Date().toISOString();
+  const res: ImportResult = { sources: file.sources.length, drafts: 0, photos: 0, kept: 0 };
+
+  await d.transaction('rw', [d.products, d.photos, d.sources, d.instructions], async () => {
+    for (const { id, ...patch } of file.products) {
+      const p = await d.products.get(id);
+      if (!p) continue;
+      const next: Product = { ...p, updatedAt: now };
+      if (p.identity === 'unresolved' && patch.name) next.name = patch.name;
+      for (const k of ['packagingText', 'ingredients', 'notes', 'manufacturer'] as const) if (patch[k] && !p[k]) next[k] = patch[k];
+      await d.products.put(next);
+    }
+    await d.sources.bulkPut(file.sources);
+    for (const [i, x] of file.drafts.entries()) {
+      if (await d.instructions.get(x.id)) { res.kept++; continue; }
+      const ins: Instruction = {
+        id: x.id, title: x.title, section: x.section, sourceIds: x.sourceIds, productIds: x.productIds,
+        order: i + 1, status: 'needs', reminder: { enabled: false, times: {} }, createdAt: now, updatedAt: now,
+      };
+      await d.instructions.add(ins);
+      res.drafts++;
+    }
+    for (const p of blobs) {
+      if (await d.photos.get(p.id)) continue;
+      const others = await d.photos.where('[owner+ownerId]').equals(['product', p.productId]).toArray();
+      const row: Photo = { id: p.id || uid(), owner: 'product', ownerId: p.productId, kind: p.kind, blob: p.blob, createdAt: now, primary: !others.some((o) => o.primary) };
+      await d.photos.add(row);
+      res.photos++;
+    }
+  });
+  return res;
+}

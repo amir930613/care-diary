@@ -1,0 +1,49 @@
+# Дневник ухода
+
+A private, offline-first care diary (PWA) in Russian. React, TypeScript (strict), Vite, Tailwind CSS, Dexie/IndexedDB, Motion, Recharts, pdfmake. No server, accounts, analytics or external requests.
+
+The app is a diary. It gives no diagnosis, dose calculation or product advice. Entries copied from handwriting stay «Требует подтверждения» and cannot create tasks, reminders, timers or highlighted body regions until the user records what a clinician confirmed. The app does not verify that confirmation.
+
+## Run
+
+Node.js 22 or newer.
+
+```bash
+npm install
+npm run dev               # development server
+npm test                  # unit tests
+npm run build             # type check, production build in dist/, private-data check
+npm run preview           # serves dist/ at http://localhost:4173
+npm run test:e2e          # browser tests against dist/ (needs Chrome; set CHROME_PATH if it is not /usr/bin/google-chrome)
+npm run icons             # regenerates icons and launch screens
+npm run build:standalone  # one HTML file for a quick look, no service worker
+```
+
+Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Installation for users, in Russian: [docs/УСТАНОВКА.md](docs/УСТАНОВКА.md). Limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+## Private data
+
+`private/` holds the import file with the regimen and packaging photos. Git ignores it, the build never reads it, and `scripts/check-bundle.mjs` fails the build if any of its text or a photograph gets into `dist/`. The bundle contains product names only. Never move files from `private/` to `public/` or `src/`.
+
+## Structure
+
+| Path | Purpose |
+|---|---|
+| `src/lib/db.ts` | Dexie schema, seed, settings, migration rules |
+| `src/lib/schedule.ts` | Builds a day from confirmed instructions; the only gate to actionable tasks |
+| `src/lib/actions.ts` | Status changes, confirmation rules, task records with edit history |
+| `src/lib/regimen.ts` | Validation and import of the private file |
+| `src/lib/backup.ts`, `crypto.ts` | Backup, restoration, file migrations, AES-256-GCM with PBKDF2 |
+| `src/lib/report.ts`, `pdf.ts` | Report data, CSV, PDF with embedded Golos Text |
+| `src/lib/reminders.ts`, `timer.ts`, `ics.ts` | In-app reminders, timers, calendar file |
+| `src/screens/`, `src/ui/` | Screens and shared components |
+
+Three kinds of records are kept apart: `sources` (transcription, never edited by the app), `instructions` (current clinician-confirmed regimen) and `versions` (append-only history, so past days keep the regimen that was in force then).
+
+### Changing the data model
+
+Add a new `this.version(n + 1)` in `db.ts` and never edit a released one. If the backup format changes, raise `BACKUP_VERSION` and add a step to `MIGRATIONS` in `backup.ts`.
+
+## Font licence
+
+Golos Text, SIL Open Font License 1.1, see `src/assets/fonts/OFL.txt`.

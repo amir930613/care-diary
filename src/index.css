@@ -1,0 +1,83 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/golos-text';
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f7f6f0; --surface: #fffefb; --sunken: #efede4; --ink: #232826; --soft: #59635e; --faint: #69726d;
+  --line: rgb(36 72 62 / 0.11); --green: #24483e; --on-green: #f7f6f0; --sage: #a7bba5; --mist: #e4ebe0;
+  --beige: #e8dfd2; --clay: #8a5228; --clay-bg: #f5e9db; --red: #9c3a32; --red-bg: #f7e5e1;
+  --shadow: 0 1px 2px rgb(36 50 44 / 0.05), 0 8px 24px -10px rgb(36 50 44 / 0.12);
+  --shadow-up: 0 12px 40px -8px rgb(20 34 28 / 0.28);
+  color-scheme: light;
+}
+.dark {
+  --bg: #111714; --surface: #1a221e; --sunken: #232d28; --ink: #ecebe3; --soft: #a9b4ad; --faint: #929d96;
+  --line: rgb(200 220 206 / 0.12); --green: #a9c6b2; --on-green: #10201a; --sage: #5f7c69; --mist: #26352d;
+  --beige: #37332b; --clay: #e0ad80; --clay-bg: #35291e; --red: #ec9c92; --red-bg: #3a2320;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -10px rgb(0 0 0 / 0.5);
+  --shadow-up: 0 12px 40px -8px rgb(0 0 0 / 0.7);
+  color-scheme: dark;
+}
+@theme inline {
+  --font-sans: 'Golos Text Variable', -apple-system, 'Segoe UI', sans-serif;
+  --color-bg: var(--bg); --color-surface: var(--surface); --color-sunken: var(--sunken); --color-ink: var(--ink);
+  --color-soft: var(--soft); --color-faint: var(--faint); --color-line: var(--line); --color-green: var(--green);
+  --color-on-green: var(--on-green); --color-sage: var(--sage); --color-mist: var(--mist); --color-beige: var(--beige);
+  --color-clay: var(--clay); --color-clay-bg: var(--clay-bg); --color-red: var(--red); --color-red-bg: var(--red-bg);
+  --shadow-card: var(--shadow); --shadow-up: var(--shadow-up);
+  --radius-card: 22px;
+  --text-xs: 12.5px; --text-sm: 14px; --text-base: 16px; --text-lg: 18px; --text-xl: 21px; --text-2xl: 27px;
+}
+@layer base {
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; background: var(--bg); }
+  body { font-family: var(--font-sans); background: var(--bg); color: var(--ink); font-size: 16px; line-height: 1.45; min-height: 100dvh; overscroll-behavior-y: none; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.012em; }
+  p { text-wrap: pretty; }
+  button, a, [role='button'], label, summary { touch-action: manipulation; }
+  button, summary { cursor: pointer; }
+  ::selection { background: var(--sage); color: #14201b; }
+  :focus-visible { outline: 2.5px solid var(--green); outline-offset: 2px; }
+  main:focus, h1:focus { outline: none; }
+  input, textarea, select { caret-color: var(--green); accent-color: var(--green); }
+  ::placeholder { color: var(--faint); opacity: 1; }
+  summary::-webkit-details-marker { display: none; }
+  input[type='date'], input[type='time'] { -webkit-appearance: none; appearance: none; min-width: 0; font-variant-numeric: tabular-nums; }
+  /* The whole field opens the picker, so the small browser icon is not needed. */
+  input[type='date'], input[type='time'] { position: relative; }
+  input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+  input::-webkit-date-and-time-value { text-align: left; }
+  dialog { color: inherit; }
+  dialog::backdrop { background: rgb(14 24 20 / 0.42); animation: fade 0.22s ease-out; }
+  * { scrollbar-width: thin; scrollbar-color: var(--sage) transparent; }
+}
+@utility field {
+  width: 100%; min-height: 48px; border-radius: 14px; background: var(--sunken); color: var(--ink); padding: 11px 14px; font-size: 16px; border: 1.5px solid transparent;
+  transition: border-color 0.18s, background 0.18s;
+  &:focus { outline: none; border-color: var(--green); background: var(--surface); }
+  &[aria-invalid='true'] { border-color: var(--red); }
+}
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+@utility nums { font-variant-numeric: tabular-nums; }
+@utility pt-safe { padding-top: max(14px, env(safe-area-inset-top)); }
+@utility sheet-in { animation: sheet 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
+@utility page-in { animation: page 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+@utility tab-in { animation: fade 0.2s ease-out; }
+@keyframes fade { from { opacity: 0.2; } }
+@keyframes page { from { opacity: 0.35; translate: 22px 0; } }
+@keyframes sheet { from { translate: 0 60%; opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+@media print {
+  :root, .dark { --bg: #fff; --surface: #fff; --sunken: #f4f3ee; --ink: #111; --soft: #444; --faint: #555; --line: #ccc; --green: #24483e; --clay: #8a5228; --shadow: none; color-scheme: light; }
+  .no-print { display: none !important; }
+  .print-area { box-shadow: none !important; padding: 0 !important; border: 0 !important; }
+  @page { margin: 15mm; }
+}
+.body-figure { --body-a: #f1e9dc; --body-b: #e3d8c7; --body-shade: #b9aa94; --body-line: #a8987f; }
+.dark .body-figure { --body-a: #46433b; --body-b: #38362f; --body-shade: #1f1e1a; --body-line: #77715f; }
+.body-region:focus-visible path { stroke: var(--green); stroke-width: 3; }
+@media (hover: hover) { .body-region:hover path { stroke: var(--green); stroke-opacity: 0.7; } }
+:root { --chart-clay: #c0824f; --chart-none: #cfc9ba; }
+.dark { --chart-clay: #b8763f; --chart-none: #55604f; }
+.recharts-surface:focus, .recharts-wrapper *:focus { outline: none; }

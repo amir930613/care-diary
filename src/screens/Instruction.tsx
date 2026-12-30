@@ -1,0 +1,122 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Ban, BellRing, CirclePause, FlaskConical, PencilLine, Play, ScrollText, ShieldCheck, Trash2 } from 'lucide-react';
+import { setInstructionStatus } from '../lib/actions';
+import { db } from '../lib/db';
+import { fmtDateTime, isTimeKey } from '../lib/format';
+import { PERIOD_LABEL, SECTION_LABEL, STATUS_LABEL } from '../lib/labels';
+import { regionLabel } from '../lib/regions';
+import { confirmedRows } from '../lib/report';
+import { go } from '../lib/router';
+import type { Instruction, InstructionStatus, SourceRecord } from '../lib/types';
+import { useFeedback } from '../ui/feedback';
+import { useProducts, useSettings } from '../ui/hooks';
+import { Button, Card, Empty, Facts, List, Notice, Page, Section, StatusBadge, Switch, TextField } from '../ui/kit';
+import { PhotoAdder, PhotoStrip } from '../ui/photos';
+
+export function SourceCard({ s, all }: { s: SourceRecord; all?: SourceRecord[] }) {
+  const ref = s.refersTo ? all?.find((x) => x.id === s.refersTo) : undefined;
+  return (
+    <Card>
+      <p className="text-sm text-soft">{s.periodLabel ?? SECTION_LABEL[s.section]}, строка {s.order}</p>
+      {s.transcription ? <blockquote className="mt-1.5 text-lg leading-snug">«{s.transcription}»</blockquote> : <p className="mt-1.5">{s.transcriptionNote}</p>}
+      {ref?.transcription && <p className="mt-2 text-sm text-soft">Основная запись: «{ref.transcription}»</p>}
+      {s.fields.length > 0 && <div className="mt-3 border-t border-line pt-1"><Facts rows={s.fields.map((f) => [f.label, f.value])} /></div>}
+      {s.regions.length > 0 && <p className="mt-2 text-sm"><span className="text-soft">Упомянутые области: </span>{s.regions.map(regionLabel).join(', ')}</p>}
+    </Card>
+  );
+}
+
+export function InstructionScreen({ id }: { id: string }) {
+  const { ask, toast, fail } = useFeedback();
+  const ins = useLiveQuery(async () => (await db.instructions.get(id)) ?? null, [id]);
+  const all = useLiveQuery(() => db.sources.orderBy('order').toArray());
+  const history = useLiveQuery(async () => (await db.versions.where('instructionId').equals(id).toArray()).sort((a, b) => b.at.localeCompare(a.at)), [id]);
+  const products = useProducts();
+  if (ins === null) return <Page title="Назначение" fallback="/today"><Empty icon={ScrollText} title="Запись не найдена" text="Возможно, она была удалена." /></Page>;
+  if (!ins || !all || !history || !products) return <div aria-busy="true" className="min-h-dvh" />;
+  const sources = all.filter((s) => ins.sourceIds.includes(s.id));
+  const clarify = sources.flatMap((s) => s.clarify);
+  const c = ins.confirmed;
+  const change = async (status: InstructionStatus, title: string, text: string) => {
+    if (!(await ask({ title, text, confirm: status === 'paused' ? 'Приостановить' : status === 'cancelled' ? 'Отменить назначение' : 'Возобновить', danger: status === 'cancelled' }))) return;
+    try { await setInstructionStatus(id, status); toast(STATUS_LABEL[status]); } catch (e) { fail(e); }
+  };
+  const remove = async () => {
+    if (!(await ask({ title: 'Удалить черновик?', text: 'Он ещё не был подтверждён и в историю не попадёт.', confirm: 'Удалить', danger: true }))) return;
+    await db.instructions.delete(id); window.history.back();
+  };
+  return (
+    <Page title={ins.title} fallback="/today">
+      <div className="px-1 pb-3"><StatusBadge status={ins.status} /></div>
+      {ins.status === 'needs' ? (
+        <Card>
+          <h2 className="font-semibold">Не является назначением</h2>
+          <p className="mt-1 text-soft">Обсудите запись со специалистом, затем внесите его точные указания. Только после этого появятся задачи и напоминания.</p>
+          <Button className="mt-4 w-full" icon={ShieldCheck} onClick={() => go(`/verify/${id}`)}>Внести подтверждение</Button>
+          {!sources.length && !history.length && <Button className="mt-2 w-full" variant="quiet" icon={Trash2} onClick={() => void remove()}>Удалить черновик</Button>}
+        </Card>
+      ) : c && (
+        <>
+          <Card className="py-2"><Facts rows={confirmedRows(c, products)} /></Card>
+          <p className="mt-2 px-1 text-sm text-soft">Внесено вами со слов специалиста. Приложение не проверяет медицинскую достоверность.</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {c.preparation && ins.status === 'confirmed' && <Button small className="col-span-2" icon={FlaskConical} onClick={() => go(`/prep/${id}`)}>Подготовка средства</Button>}
+            <Button small variant="secondary" icon={PencilLine} onClick={() => go(`/verify/${id}`)}>Изменить</Button>
+            {ins.status === 'confirmed'
+              ? <Button small variant="secondary" icon={CirclePause} onClick={() => void change('paused', 'Приостановить назначение?', 'Задачи и напоминания исчезнут, история сохранится.')}>Приостановить</Button>
+              : <Button small variant="secondary" icon={Play} onClick={() => void change('confirmed', 'Возобновить назначение?', 'Убедитесь, что указания специалиста не изменились.')}>Возобновить</Button>}
+            {ins.status !== 'cancelled' && <Button small variant="quiet" className="col-span-2 text-red!" icon={Ban} onClick={() => void change('cancelled', 'Отменить назначение?', 'Задачи исчезнут, история сохранится. Если назначение дал врач, сначала посоветуйтесь с ним.')}>Отменить назначение</Button>}
+          </div>
+          {ins.status === 'confirmed' && <Reminders ins={ins} />}
+        </>
+      )}
+      {ins.status === 'needs' && clarify.length > 0 && (
+        <Section title="Что уточнить у специалиста"><Card><ol className="grid list-decimal gap-2.5 pl-5 marker:text-soft">{clarify.map((q) => <li key={q} className="pl-1">{q}</li>)}</ol></Card></Section>
+      )}
+      {sources.length > 0 && <Section title="Исходная рукописная запись"><div className="grid gap-3">{sources.map((s) => <SourceCard key={s.id} s={s} all={all} />)}</div></Section>}
+      {history.length > 0 && (
+        <Section title="История статуса"><List>{history.map((v) => <div key={v.id} className="px-4 py-3"><p className="font-medium">{STATUS_LABEL[v.status]}</p><p className="text-sm text-soft">{fmtDateTime(v.at)}</p>{v.confirmed && <p className="text-sm text-soft">{v.confirmed.dose}, {v.confirmed.route}. {v.confirmed.clinician}</p>}</div>)}</List></Section>
+      )}
+    </Page>
+  );
+}
+
+function Reminders({ ins }: { ins: Instruction }) {
+  const settings = useSettings();
+  if (!settings || !ins.confirmed) return null;
+  const save = (reminder: Instruction['reminder']) => void db.instructions.update(ins.id, { reminder });
+  return (
+    <Section title="Напоминания">
+      <div className="overflow-hidden rounded-card bg-surface shadow-card">
+        <Switch label="Напоминать" sub="Пока приложение открыто" checked={ins.reminder.enabled} onChange={(enabled) => save({ ...ins.reminder, enabled })} />
+        {ins.reminder.enabled && <div className="grid grid-cols-2 gap-3 border-t border-line p-4">{ins.confirmed.slots.map((s) => (
+          <TextField key={s.id} label={PERIOD_LABEL[s.period]} type="time" value={ins.reminder.times[s.id] ?? s.time ?? settings.periodTimes[s.period]} onChange={(v) => { if (isTimeKey(v)) save({ ...ins.reminder, times: { ...ins.reminder.times, [s.id]: v } }); }} />
+        ))}</div>}
+        {ins.reminder.enabled && !settings.remindersEnabled && <div className="p-4 pt-0"><Notice icon={BellRing}>Все напоминания выключены в настройках.</Notice></div>}
+      </div>
+    </Section>
+  );
+}
+
+export function Sources() {
+  const all = useLiveQuery(() => db.sources.orderBy('order').toArray());
+  const instructions = useLiveQuery(() => db.instructions.toArray());
+  if (!all || !instructions) return <div aria-busy="true" className="min-h-dvh" />;
+  return (
+    <Page title="Рукописная схема" fallback="/products">
+      {all.length === 0 ? <Empty icon={ScrollText} title="Схема не загружена" text="Откройте личный файл схемы на этом устройстве." action={<Button onClick={() => go('/import')}>Открыть файл схемы</Button>} /> : <>
+        <Notice icon={ScrollText}>Расшифровка записи от руки. Это не медицинское назначение. Она хранится отдельно и не меняется, когда вы вносите подтверждение.</Notice>
+        <Section title="Фото оригинала"><Card className="grid gap-4"><p className="text-sm text-soft">Добавьте фотографию рукописи, чтобы сверять с ней неразборчивые места.</p><PhotoStrip owner="source" ownerId="original" size="h-28 w-20" /><PhotoAdder owner="source" ownerId="original" /></Card></Section>
+        {(['morning', 'afternoon', 'evening', 'external', 'unresolved'] as const).map((sec) => {
+          const rows = all.filter((s) => s.section === sec);
+          return rows.length > 0 && (
+            <Section key={sec} title={SECTION_LABEL[sec]}><div className="grid gap-3">{rows.map((s) => {
+              const i = instructions.find((x) => x.sourceIds.includes(s.id));
+              return <div key={s.id}><h3 className="mb-2 flex flex-wrap items-center gap-2 px-1 font-semibold">{s.title}{i ? <StatusBadge status={i.status} /> : <span className="text-sm font-normal text-clay">Требует уточнения</span>}</h3><SourceCard s={s} all={all} />{i && <Button small variant="quiet" className="mt-1" onClick={() => go(`/instruction/${i.id}`)}>Открыть назначение</Button>}</div>;
+            })}</div></Section>
+          );
+        })}
+      </>}
+    </Page>
+  );
+}
