@@ -32,6 +32,17 @@ export interface SellerInfo {
   checkedAt: DateKey;
 }
 
+/** Directions printed in the seller's brochure. Shown for comparison only: they never create a task. */
+export interface BrochureInfo {
+  title: string;
+  match: 'same' | 'variant';
+  how: string;
+  rows: SourceField[];
+  note?: string;
+  /** Safety remarks that the brochure itself leaves out. */
+  warnings?: string[];
+}
+
 export interface Product {
   id: string;
   code: string;
@@ -46,6 +57,7 @@ export interface Product {
   notes?: string;
   catalogNote?: string;
   seller?: SellerInfo;
+  brochure?: BrochureInfo;
   stock: Stock;
   updatedAt: ISO;
 }

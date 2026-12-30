@@ -8,13 +8,13 @@ export interface RegimenFile {
   format: 'care-diary-regimen';
   version: 1;
   title: string;
-  products: (Pick<Product, 'id'> & Partial<Pick<Product, 'name' | 'ruName' | 'packagingText' | 'ingredients' | 'notes' | 'manufacturer' | 'seller' | 'code' | 'order'>>)[];
+  products: (Pick<Product, 'id'> & Partial<Pick<Product, 'name' | 'ruName' | 'packagingText' | 'ingredients' | 'notes' | 'manufacturer' | 'seller' | 'brochure' | 'code' | 'order'>>)[];
   sources: SourceRecord[];
   drafts: { id: string; title: string; section: Section; sourceIds: string[]; productIds: string[] }[];
   /** primary = main picture, unless the user chose their own. replaces = id of an older picture from this file. */
   photos: { id: string; productId: string; kind: PhotoKind; data: string; caption?: string; primary?: boolean; replaces?: string }[];
   /** Entries dropped from the list. Anything the user confirmed, identified or used stays. */
-  retire?: { products: string[]; drafts: string[] };
+  retire?: { products: string[]; drafts: string[]; sources?: string[] };
 }
 export interface ImportResult { sources: number; drafts: number; photos: number; kept: number; sellers: number; retired: number }
 
@@ -22,6 +22,9 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const isSeller = (v: unknown): boolean => isObj(v) && ['site', 'url', 'title', 'purpose', 'checkedAt'].every((k) => typeof v[k] === 'string') &&
   /^https:\/\//.test(String(v.url)) && (v.match === 'same' || v.match === 'variant') && ['ingredients', 'remark'].every((k) => v[k] === undefined || typeof v[k] === 'string');
+const isBrochure = (v: unknown): boolean => isObj(v) && typeof v.title === 'string' && typeof v.how === 'string' && (v.match === 'same' || v.match === 'variant') &&
+  Array.isArray(v.rows) && v.rows.every((r) => isObj(r) && typeof r.label === 'string' && typeof r.value === 'string') &&
+  (v.note === undefined || typeof v.note === 'string') && (v.warnings === undefined || strings(v.warnings));
 const SECTIONS = ['morning', 'afternoon', 'evening', 'external', 'unresolved'];
 
 export function validateRegimen(v: unknown): RegimenFile {
@@ -38,10 +41,10 @@ export function validateRegimen(v: unknown): RegimenFile {
   for (const d of drafts as unknown[]) {
     if (!isObj(d) || typeof d.id !== 'string' || typeof d.title !== 'string' || !SECTIONS.includes(String(d.section)) || !strings(d.sourceIds) || !strings(d.productIds)) return fail('повреждён черновик назначения');
   }
-  if (!(products as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && (p.seller === undefined || isSeller(p.seller)) &&
+  if (!(products as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && (p.seller === undefined || isSeller(p.seller)) && (p.brochure === undefined || isBrochure(p.brochure)) &&
     ['name', 'ruName', 'code'].every((k) => p[k] === undefined || typeof p[k] === 'string') && (p.order === undefined || Number.isFinite(p.order)))) return fail('повреждён список средств');
   if (!(photos as unknown[]).every((p) => isObj(p) && typeof p.id === 'string' && typeof p.productId === 'string' && typeof p.data === 'string')) return fail('повреждены фотографии');
-  if (v.retire !== undefined && !(isObj(v.retire) && strings(v.retire.products) && strings(v.retire.drafts))) return fail('повреждён список удаляемых записей');
+  if (v.retire !== undefined && !(isObj(v.retire) && strings(v.retire.products) && strings(v.retire.drafts) && (v.retire.sources === undefined || strings(v.retire.sources)))) return fail('повреждён список удаляемых записей');
   return v as unknown as RegimenFile;
 }
 
@@ -68,6 +71,7 @@ export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<
       if (p.identity === 'unresolved' && patch.name) next.name = patch.name;
       for (const k of ['packagingText', 'ingredients', 'notes', 'manufacturer'] as const) if (patch[k] && !p[k]) next[k] = patch[k];
       if (patch.seller) { next.seller = patch.seller; res.sellers++; }
+      if (patch.brochure) next.brochure = patch.brochure;
       await d.products.put(next);
     }
     await d.sources.bulkPut(file.sources);
@@ -103,6 +107,8 @@ export async function importRegimen(file: RegimenFile, d: CareDB = db): Promise<
       if (i && i.status === 'needs' && !i.confirmed && !used) await d.instructions.delete(id);
     }
     const left = await d.instructions.toArray();
+    // A record that a kept instruction still points to stays readable.
+    for (const id of file.retire?.sources ?? []) if (!left.some((i) => i.sourceIds.includes(id))) await d.sources.delete(id);
     for (const id of file.retire?.products ?? []) {
       const p = await d.products.get(id);
       const photo = await d.photos.where('[owner+ownerId]').equals(['product', id]).count();

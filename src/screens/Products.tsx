@@ -93,6 +93,16 @@ export function ProductScreen({ id }: { id: string }) {
         <p className="mt-2 text-sm text-soft"><a href={p.seller.url} target="_blank" rel="noopener noreferrer" className="inline-block py-1.5 text-green underline underline-offset-4">{p.seller.site}</a>, проверено {fmtDate(p.seller.checkedAt)}</p>
       </Card></Section>}
 
+      {p.brochure && <Section title="Как принимать по брошюре"><Card>
+        {p.brochure.match === 'variant' && <div className="mb-3"><Notice>В брошюре похожее средство. Название на вашей упаковке другое, состав может отличаться.</Notice></div>}
+        {p.brochure.warnings?.map((w) => <div key={w} className="mb-3"><Notice>{w}</Notice></div>)}
+        <p>{p.brochure.how}</p>
+        <div className="mt-2"><Facts rows={p.brochure.rows.map((r) => [r.label, r.value])} /></div>
+        {p.brochure.note && <p className="mt-4 text-sm text-soft">{p.brochure.note}</p>}
+        <p className="mt-4 text-sm text-clay">Это указания продавца, а не назначение. Задач и напоминаний они не создают.</p>
+        <p className="mt-2 text-sm text-soft">Источник: {p.brochure.title}</p>
+      </Card></Section>}
+
       <Section title="Подтверждено специалистом"><Card className="py-2"><Facts rows={[
         ['Доза', join((i) => i.confirmed?.dose)], ['Частота', join((i) => i.confirmed && fmtFrequency(i.confirmed.slots.length, i.confirmed.weekdays))],
         ['Способ применения', join((i) => i.confirmed?.route)],

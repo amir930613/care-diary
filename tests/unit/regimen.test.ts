@@ -59,6 +59,37 @@ test('an updated file replaces its own pictures and keeps the user\'s', async ()
   expect(() => validateRegimen(bad)).toThrow(/список средств/);
 });
 
+test('brochure directions are shown on the card and never become an instruction', async () => {
+  const brochure = { title: 'Брошюра', match: 'same' as const, how: 'указания', rows: [{ label: '1–3 года', value: '1 капля' }], warnings: ['осторожно'] };
+  const d = freshDb();
+  await importRegimen(regimen(), d);
+  const before = await d.instructions.toArray();
+  const f = regimen(); f.products[0]!.brochure = brochure;
+  await importRegimen(validateRegimen(f), d);
+  expect((await d.products.get('shield'))?.brochure).toEqual(brochure);
+  const after = await d.instructions.toArray();
+  expect(after.length).toBe(before.length);
+  expect(after.every((i) => i.status === 'needs' && !i.confirmed)).toBe(true);
+  const bad = regimen(); bad.products[0]!.brochure = { ...brochure, rows: [{ label: 'x' }] as never };
+  expect(() => validateRegimen(bad)).toThrow(/список средств/);
+});
+
+test('a withdrawn record disappears together with its unconfirmed draft', async () => {
+  const file = () => { const f = regimen(); f.drafts = f.drafts.filter((x) => x.id !== 'i2'); f.sources = f.sources.filter((x) => x.id !== 's2'); f.retire = { products: [], drafts: ['i2'], sources: ['s2'] }; return f; };
+  const d = freshDb();
+  await importRegimen(regimen(), d);
+  await importRegimen(validateRegimen(file()), d);
+  expect(await d.instructions.get('i2')).toBeUndefined();
+  expect(await d.sources.get('s2')).toBeUndefined();
+  const used = freshDb();
+  await importRegimen(regimen(), used);
+  await used.products.update('unknown12', { name: 'Опознано', identity: 'known' });
+  await setInstructionStatus('i2', 'confirmed', confirmed({ productIds: ['unknown12'] }), used);
+  await importRegimen(file(), used);
+  expect((await used.instructions.get('i2'))?.status).toBe('confirmed');
+  expect(await used.sources.get('s2')).toBeDefined();
+});
+
 test('retired entries go away only when the user has not used them', async () => {
   const file = () => { const f = regimen(); f.drafts = f.drafts.filter((x) => x.id !== 'i2'); f.sources[1]!.productIds = []; f.retire = { products: ['unknown12'], drafts: ['i2'] }; return f; };
   const d = freshDb();
