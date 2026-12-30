@@ -56,7 +56,8 @@ p = await web();
 await p.evaluate(() => { location.hash = '/reminders'; });
 const soon = await p.evaluate(() => { const d = new Date(Date.now() + 180_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; });
 await p.getByLabel('Утро').fill(soon);
-await sleep(3); shot('4-reminders');
+for (let last = -1; last !== uniq().length;) { last = uniq().length; await sleep(4); }
+shot('4-reminders');
 const plan = uniq(), planned = plan.length;
 const pending = await p.evaluate(async () => (await window.Capacitor.Plugins.LocalNotifications.getPending()).notifications.length);
 console.log(`  in the app: ${pending}, in the system: ${planned}, raw lines: ${alarmsRaw()}`);
@@ -97,7 +98,7 @@ check(/documentsui/.test(sh('dumpsys activity activities | grep -i resumed')), '
 const alive = pid();
 quiet('logcat -c');
 sh('input keyevent BACK'); await sleep(3); shot('8b-cancelled');
-if (pid() !== alive) console.log(`  the process ended: ${alive} → ${pid()}\n${quiet('logcat -d').split('\n').filter((l) => /AndroidRuntime|FATAL|dnevnik|am_crash|ActivityManager|Capacitor/.test(l)).slice(-60).join('\n')}`);
+if (!/MainActivity/.test(sh('dumpsys activity activities | grep -i resumed'))) console.log(`  not in front: ${alive} → ${pid()}\n${quiet('logcat -d -b main,system,crash,events').split('\n').filter((l) => /AndroidRuntime|FATAL|dnevnik|am_|wm_|ActivityManager|ActivityTaskManager|Capacitor|DocumentsUI|WindowManager/.test(l)).slice(-90).join('\n')}`);
 check(pid() === alive && /MainActivity/.test(sh('dumpsys activity activities | grep -i resumed')), 'cancelling the save window returns to the diary');
 p = await web();
 check(!(await p.getByText('Копия создана').first().isVisible()), 'no copy is reported when saving was cancelled');

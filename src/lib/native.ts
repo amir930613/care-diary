@@ -32,7 +32,7 @@ const norm = (p: string): Permission => (p === 'granted' || p === 'denied' ? p :
 export const reminderPermission = async (): Promise<Permission> => norm((await LocalNotifications.checkPermissions()).display);
 export async function askPermission(): Promise<Permission> {
   const p = norm((await LocalNotifications.requestPermissions()).display);
-  requestSync();
+  requestSync(true);
   return p;
 }
 export async function openSettings(screen: 'notifications' | 'app'): Promise<void> {
@@ -63,20 +63,26 @@ async function plan(now: Date): Promise<ReturnType<typeof item>[]> {
   return all.map((x) => item(x.id, x.p, x.profile));
 }
 
-async function sync(): Promise<void> {
+/** `all` also restores alarms the phone itself has dropped; otherwise only the changes are written. */
+async function sync(all: boolean): Promise<void> {
+  const known = (await LocalNotifications.getPending()).notifications;
+  const same = new Map(known.map((x) => [x.id, x.body]));
   const next = (await reminderPermission()) === 'granted' ? await plan(new Date()) : [];
   // New ones first: if the phone stops the app halfway, no reminder is lost.
-  if (next.length) await LocalNotifications.schedule({ notifications: next });
+  const fresh = all ? next : next.filter((x) => same.get(x.id) !== x.body);
+  if (fresh.length) await LocalNotifications.schedule({ notifications: fresh });
   const keep = new Set([TEST_ID, ...next.map((x) => x.id)]);
-  const stale = (await LocalNotifications.getPending()).notifications.filter((x) => !keep.has(x.id)).map(({ id }) => ({ id }));
+  const stale = known.filter((x) => !keep.has(x.id)).map(({ id }) => ({ id }));
   if (stale.length) await LocalNotifications.cancel({ notifications: stale });
 }
 let queue: Promise<void> = Promise.resolve();
 let timer: ReturnType<typeof setTimeout> | undefined;
+let full = true;
 /** Rewrites the plan shortly after the last change; runs never overlap. */
-export function requestSync(): void {
+export function requestSync(all = false): void {
+  full ||= all;
   clearTimeout(timer);
-  timer = setTimeout(() => { queue = queue.then(sync).catch((e: unknown) => console.error('reminders', e)); }, 250);
+  timer = setTimeout(() => { const f = full; full = false; queue = queue.then(() => sync(f)).catch((e: unknown) => console.error('reminders', e)); }, 250);
 }
 
 /** The Android back button closes a sheet, then goes back, then leaves the app. */
@@ -93,12 +99,12 @@ export function startNative(): void {
   started = true;
   if (android) void LocalNotifications.createChannel({ id: CHANNEL, name: 'Время приёма', description: 'Напоминания по вашей схеме', importance: 5, visibility: 0, vibration: true });
   void App.addListener('backButton', ({ canGoBack }) => onBack(canGoBack));
-  void App.addListener('resume', () => { requestSync(); void LocalNotifications.removeAllDeliveredNotifications(); });
+  void App.addListener('resume', () => { requestSync(true); void LocalNotifications.removeAllDeliveredNotifications(); });
   void LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
     const profile = (notification.extra as { profile?: string } | undefined)?.profile;
     if (profile && profile !== activeProfile) openProfile(profile); else go('/today');
   });
-  liveQuery(() => Promise.all([db.instructions.toArray(), db.logs.where('date').aboveOrEqual(toDateKey(new Date())).toArray(), db.settings.toArray(), db.timers.toArray()])).subscribe({ next: requestSync, error: () => undefined });
+  liveQuery(() => Promise.all([db.instructions.toArray(), db.logs.where('date').aboveOrEqual(toDateKey(new Date())).toArray(), db.settings.toArray(), db.timers.toArray()])).subscribe({ next: () => requestSync(), error: () => undefined });
 }
 
 export function paintBars(dark: boolean): void {
