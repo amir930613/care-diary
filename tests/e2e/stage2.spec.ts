@@ -51,6 +51,11 @@ test('the lock asks for the code, shows only what was allowed and opens', async 
   await expect(page.getByRole('heading', { name: 'Введите его ещё раз' })).toBeVisible();
   await type(page, '2580');
   await expect(page.getByText('Замок включён').first()).toBeVisible();
+  // Off and on again.
+  await page.getByRole('switch', { name: 'Замок включён' }).locator('xpath=..').click(); await type(page, '2580');
+  await page.getByRole('button', { name: 'Включить замок' }).click(); await type(page, '2580');
+  await expect(page.getByRole('heading', { name: 'Введите его ещё раз' })).toBeVisible(); await type(page, '2580');
+  await expect(page.getByRole('switch', { name: 'Замок включён' })).toBeChecked();
   await page.goto('./#/health'); await page.reload();
   await expect(page.getByRole('heading', { name: 'Дневник закрыт' })).toBeVisible();
   await expect(page.getByRole('navigation')).toHaveCount(0);

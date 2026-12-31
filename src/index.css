@@ -109,7 +109,7 @@
 .land { transform-box: fill-box; transform-origin: center; animation: land 0.42s var(--ease-out-strong) both; }
 @keyframes land { from { transform: translateY(34px) scale(0.8); opacity: 0; } }
 .rise { animation: rise 0.28s var(--ease-out-strong) both; }
-@keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+@keyframes rise { from { transform: translateY(8px); opacity: 0.4; } }
 .grow { transform-box: fill-box; transform-origin: bottom; animation: grow 0.45s var(--ease-out-strong) both; }
 @keyframes grow { from { transform: scaleY(0.02); } }
 /* Less motion means a soft change instead of movement. */

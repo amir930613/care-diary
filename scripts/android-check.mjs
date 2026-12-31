@@ -144,7 +144,7 @@ await stop(); start(); await sleep(6); p = await web();
 check(await p.getByRole('heading', { name: 'Дневник закрыт' }).isVisible() && !(await p.locator('nav').count()), 'the lock is closed after a new start'); shot('8d-lock');
 await type('2580');
 check(await p.locator('nav').count() === 1, 'the code opens the diary');
-await p.evaluate(() => { location.hash = '/lock'; }); await p.getByText('Замок включён').click(); await type('2580');
+await p.evaluate(() => { location.hash = '/lock'; }); await p.getByRole('switch', { name: 'Замок включён' }).locator('xpath=..').click(); await type('2580');
 check(await p.getByRole('button', { name: 'Включить замок' }).isVisible(), 'the lock can be removed');
 await p.evaluate(() => { location.hash = '/night'; }); await sleep(2); shot('8e-night');
 await p.evaluate(() => { location.hash = '/today'; }); await sleep(1);
