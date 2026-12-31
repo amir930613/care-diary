@@ -21,6 +21,12 @@ npm run build:standalone  # one HTML file for a quick look, no service worker
 
 Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Installation for users, in Russian: [docs/УСТАНОВКА.md](docs/УСТАНОВКА.md). Limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
+## Android and iPhone app
+
+The same screens inside Capacitor 8 (`android/`, `ios/`). `NATIVE=1` switches on `src/lib/native.ts`: reminders planned in the system for 45 days ahead (`upcoming.ts`), the "save as" window, the back button. `transfer.ts` moves all profiles in one file. The Android app has no internet permission and is excluded from cloud backups.
+
+Push to `app-build` to build both on GitHub Actions. `scripts/android-check.mjs` then uses the app on an emulator: closed app, sleeping phone, restart, saving and moving a file. The APK comes out unsigned; sign it with `apksigner` and the owner's key, which must never get into this repository. Without the same key a new version does not install over the old one. The iPhone build is unsigned too and needs an Apple account to be installed.
+
 ## Private data
 
 The app ships with a product catalogue: `src/data/catalog.json` (short retellings of the seller's texts and brochure, labelled as the seller's) and package pictures in `src/assets/products/`. `src/lib/builtin.ts` copies it into each profile once per `CATALOG_VERSION` and never touches records or the user's own pictures.
