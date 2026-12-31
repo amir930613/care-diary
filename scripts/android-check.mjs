@@ -55,7 +55,13 @@ const today = await p.evaluate(() => { const d = new Date(); return new Date(d.g
 await p.getByLabel('Первый день').fill(today);
 await sleep(1); shot('2-plan');
 await p.getByRole('button', { name: /^Начать/ }).click();
-await p.waitForFunction(() => location.hash.startsWith('#/today')); await sleep(2); shot('2b-today');
+await p.waitForFunction(() => location.hash.startsWith('#/today'));
+const opened = async () => { const t = Date.now(); await p.locator('main h1').filter({ hasText: 'Сегодня' }).waitFor({ timeout: 60_000 }); return Date.now() - t; };
+const first = await opened(); await sleep(1); shot('2b-today');
+await p.evaluate(() => { location.hash = '/settings'; }); await sleep(3);
+await p.evaluate(() => { location.hash = '/today'; }); const again = await opened();
+console.log(`  «Сегодня» after the schedule is accepted: ${first} ms, opened again: ${again} ms`);
+check(again < 3000, 'the main screen opens quickly');
 await p.evaluate(() => { location.hash = '/reminders'; });
 await p.getByRole('button', { name: 'Включить напоминания' }).click();
 await sleep(2); shot('3-permission');

@@ -33,7 +33,7 @@ export function Today() {
   const products = useProducts();
   const stock = useStock();
   const records = useLiveQuery(async () => [...await db.records.where('date').equals(today).toArray(), ...await db.records.where('[kind+at]').between(['sleep', ''], ['sleep', '\uffff']).reverse().filter((r) => r.open === true).limit(1).toArray()], [today]);
-  if (!tasks || !reg || !products || !records || !stock) return <div aria-busy="true" className="min-h-dvh" />;
+  if (!tasks || !reg || !products || !records || !stock) return <div aria-busy="true" className="min-h-dvh"><div className="bar -mx-4 h-48 sm:-mx-6" /></div>;
 
   const s = reg.settings;
   const t = totals(tasks);

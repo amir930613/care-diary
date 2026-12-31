@@ -8,6 +8,6 @@
   "android": { "minWebViewVersion": 111, "includePlugins": ["@capacitor/app", "@capacitor/local-notifications"] },
   "plugins": {
     "SystemBars": { "style": "DARK", "initialViewportFitValueHint": "cover" },
-    "LocalNotifications": { "smallIcon": "ic_stat_diary", "iconColor": "#79B928", "presentationOptions": ["sound", "banner", "list"] }
+    "LocalNotifications": { "smallIcon": "ic_stat_diary", "iconColor": "#00754A", "presentationOptions": ["sound", "banner", "list"] }
   }
 }
