@@ -13,6 +13,7 @@ import android.health.connect.datatypes.HeartRateRecord;
 import android.health.connect.datatypes.SleepSessionRecord;
 import android.health.connect.datatypes.StepsRecord;
 import android.os.OutcomeReceiver;
+import android.util.Log;
 import androidx.annotation.RequiresApi;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -20,8 +21,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -90,12 +95,19 @@ class HealthReader {
     }
 
     private <T> OutcomeReceiver<T, HealthConnectException> to(Take<T> f) {
+        return toMore((T v) -> {
+            f.take(v);
+            next();
+        });
+    }
+
+    /** The answer itself says when its kind is finished. */
+    private <T> OutcomeReceiver<T, HealthConnectException> toMore(Take<T> f) {
         return new OutcomeReceiver<>() {
             @Override
             public void onResult(T v) {
                 try {
                     f.take(v);
-                    next();
                 } catch (RuntimeException e) {
                     fail(e);
                 }
@@ -110,13 +122,40 @@ class HealthReader {
 
     private void steps(LocalTimeRangeFilter range) {
         AggregateRecordsRequest<Long> q = new AggregateRecordsRequest.Builder<Long>(range).addAggregationType(StepsRecord.STEPS_COUNT_TOTAL).build();
-        manager.aggregateGroupByPeriod(q, Period.ofDays(1), executor, to((List<AggregateRecordsGroupedByPeriodResponse<Long>> days) -> {
+        manager.aggregateGroupByPeriod(q, Period.ofDays(1), executor, toMore((List<AggregateRecordsGroupedByPeriodResponse<Long>> days) -> {
             JSArray list = new JSArray();
             for (AggregateRecordsGroupedByPeriodResponse<Long> d : days) {
                 Long n = d.get(StepsRecord.STEPS_COUNT_TOTAL);
                 if (n != null && n > 0) list.put(new JSObject().put("date", d.getStartTime().toLocalDate().toString()).put("value", n.longValue()));
             }
+            // Android totals only the sources from the list of priorities in its settings. Without one there is no total, so the entries are read.
+            if (list.length() == 0) run(() -> stepRecords(range, -1, new HashMap<>(), 0));
+            else {
+                out.put("steps", list);
+                next();
+            }
+        }));
+    }
+
+    /** Day → source → steps. Two sources count the same walk, so the larger one of a day is taken, not the sum. */
+    private void stepRecords(LocalTimeRangeFilter range, long token, Map<LocalDate, Map<String, Long>> days, int page) {
+        ReadRecordsRequestUsingFilters.Builder<StepsRecord> b = new ReadRecordsRequestUsingFilters.Builder<>(StepsRecord.class).setTimeRangeFilter(range).setPageSize(2000);
+        // A page after the first one takes its order from the token.
+        if (token >= 0) b.setPageToken(token);
+        manager.readRecords(b.build(), executor, toMore((ReadRecordsResponse<StepsRecord> r) -> {
+            for (StepsRecord s : r.getRecords()) {
+                LocalDate day = s.getStartTime().atZone(ZoneId.systemDefault()).toLocalDate();
+                days.computeIfAbsent(day, (k) -> new HashMap<>()).merge(s.getMetadata().getDataOrigin().getPackageName(), s.getCount(), Long::sum);
+            }
+            if (r.getNextPageToken() >= 0 && page < 20) {
+                run(() -> stepRecords(range, r.getNextPageToken(), days, page + 1));
+                return;
+            }
+            JSArray list = new JSArray();
+            for (Map.Entry<LocalDate, Map<String, Long>> d : days.entrySet()) list.put(new JSObject().put("date", d.getKey().toString()).put("value", Collections.max(d.getValue().values()).longValue()));
+            Log.i("HealthReader", "steps from entries");
             out.put("steps", list);
+            next();
         }));
     }
 

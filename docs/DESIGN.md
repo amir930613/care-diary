@@ -64,3 +64,7 @@ Russian, «вы», short whole sentences. A button says what will happen. An err
 ## Checked by tests
 
 `tests/e2e/audit.spec.ts` opens every screen in both themes and measures overflow, text size, target size, contrast (4.5, large text 3) and nameless buttons, and repeats the overflow check with text at 200%.
+
+## Android widget
+
+A white card (dark green in the dark theme) with the time in green, the name in bold and the dose under it. One round button with a check mark appears only when it is time. System font: widgets cannot use Manrope reliably. With the lock on, names are hidden unless the person turns them on.

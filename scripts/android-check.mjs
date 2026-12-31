@@ -182,13 +182,14 @@ sh(`am broadcast -n ${PKG}/.HealthSample`); await sleep(4);
 console.log('  sample:', quiet('logcat -d -s HealthSample').trim().split('\n').slice(-4).join(' / '));
 await p.evaluate(() => { location.hash = '/phone'; }); await sleep(1); shot('16-phone');
 await p.getByRole('button', { name: 'Подключить' }).click(); await sleep(4); shot('17-health-ask');
+if (onScreen('Get started')) { sh('input swipe 540 1600 540 400 300'); await sleep(1); tap('Get started'); await sleep(4); }
 tap('Allow all'); await sleep(2); shot('18-health-allow'); if (!tap('Allow')) quiet('input keyevent BACK');
 await sleep(5); shot('19-health');
 for (const x of ['STEPS', 'SLEEP', 'HEART_RATE']) if (!new RegExp(`READ_${x}: granted=true`).test(sh(`dumpsys package ${PKG}`))) { console.log('  granted by hand:', x); quiet(`pm grant ${PKG} android.permission.health.READ_${x}`); }
 p = await web();
 if (await p.getByRole('button', { name: 'Подключить' }).count()) { await p.getByRole('button', { name: 'Подключить' }).click(); await sleep(4); }
 const got3 = await p.evaluate(async () => { const b = await new Promise((r) => { const q = indexedDB.open('care-diary'); q.onsuccess = () => r(q.result); }); const c = await new Promise((r) => { const q = b.transaction('records').objectStore('records').getAll(); q.onsuccess = () => r(q.result); }); b.close(); return c.filter((x) => x.source === 'phone').map((x) => [x.kind, x.value, x.low, x.high, x.end ? (Date.parse(x.end) - Date.parse(x.at)) / 3600e3 : null]); });
-console.log('  read from the phone:', JSON.stringify(got3));
+console.log('  read from the phone:', JSON.stringify(got3), quiet('logcat -d -s HealthReader').includes('from entries') ? '(steps from entries)' : '(steps from the total)');
 check(got3.some((x) => x[0] === 'steps' && x[1] === 4321), 'steps are read');
 check(got3.some((x) => x[0] === 'sleep' && x[4] === 7.5), 'sleep is read');
 check(got3.some((x) => x[0] === 'pulse' && x[2] === 60 && x[3] === 90), 'pulse is read');

@@ -9,11 +9,13 @@
 - **Date and time pickers** are the phone's own, so inside a field they follow the phone's region format. All other text uses the 24-hour format.
 - **Stock** is counted only from the answer to «На сколько приёмов хватает упаковки?» and real marks. Drops and pinches cannot be converted, so without an answer nothing is counted.
 - **Lock** closes the screen; the records are not encrypted by it, and a forgotten code cannot be recovered. In a browser the preview in the list of open apps may still show the last screen.
-- **Handing the schedule over** copies it once; later marks and changes stay on each phone. The code holds a link to the published site: an ordinary phone camera opens that site, so scan it from «Принять схему» inside the diary until version 3.1 is published there.
+- **Handing the schedule over** copies it once; later marks and changes stay on each phone. The code holds a link to the published site: an ordinary phone camera opens that site.
 - **Growth charts** use the WHO standards for children under five; they are not corrected for a birth before term. The diary shows the lines and gives no judgement.
 - **Cycle forecast** is a rough window from the person's own records, not for contraception. **Coincidences** only count days and leave products out.
 - **Visit reminders** come by themselves only in the installed Android app; the web version shows a line on «Сегодня» and offers a calendar file.
 - **One diary on two phones** is not possible: there is no server. A parent can send the other one a text summary of the day.
+- **Widget** exists only in the Android app. Android redraws it from a plan saved by the diary, and its button opens the diary for a moment to write the mark. The next intake comes from the plan of the open profile.
+- **Steps, sleep and pulse from the phone** need the Android app and Android 14 or newer (Health Connect). Steps are counted by the phone itself on many models; sleep and pulse appear only if the app of the watch passes them to Health Connect. The diary only reads, only while it is open, and only the last 30 days. Checked with sample data on an emulator, not with a real watch. The website and the iPhone version have no such reading: there the numbers are typed.
 - **Requests and reviews** are texts the person sends with the phone's own share window. The app does not know whether they were delivered.
 - **Body map** is a simplified drawing for orientation, not a medical atlas.
 - **Tested** in desktop Chrome at Pixel 7, iPhone 15 and iPhone SE screen sizes. Not tested on physical devices or in Safari/WebKit.
