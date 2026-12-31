@@ -22,7 +22,9 @@ test('the film is offered once, can be driven by hand and ends in the plan', asy
   await film.getByRole('button', { name: 'Готово' }).click();
   await at(2, true);
   await film.getByRole('button', { name: 'Дальше' }).click();
+  await page.waitForTimeout(700); // the faces are still rising
   await film.getByRole('button', { name: 'Отлично' }).click({ force: true });
+  await at(3);
   await at(3, true);
   await film.getByRole('button', { name: 'Пауза' }).click();
   const scene = await film.getAttribute('data-scene');
