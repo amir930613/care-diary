@@ -80,6 +80,8 @@ test('the lock asks for the code, shows only what was allowed and opens', async 
 });
 
 test('the schedule goes to another phone through the code on the screen', async ({ page, browser }) => {
+  // Before the first intake: a reminder would lie over the code.
+  await page.clock.setFixedTime(new Date('2026-06-10T07:00:00+02:00'));
   await adult(page, true);
   await open(page, '/share');
   await page.getByRole('button', { name: 'Показать код' }).click();

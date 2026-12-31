@@ -183,8 +183,8 @@ function Item({ v, set, tried, products }: { v: View; set: (p: Edit) => void; tr
       {x.maybe.length > 0 && <div role="group" aria-label="Какое средство" className="mt-2 flex flex-wrap gap-2">{x.maybe.map((id) => <Chip key={id} on={v.ids.length === 1 && v.ids[0] === id} onClick={() => set({ ids: [id] })}>{products.find((p) => p.id === id)?.name ?? id}</Chip>)}</div>}
       <details className="group" open={must || undefined}><summary className="flex min-h-12 items-center gap-1.5 text-sm font-medium text-green">Изменить</summary><div className="grid gap-6 pb-3">
         {v.own && <TextField label="Название" value={v.title} onChange={(title) => set({ title })} />}
-        <DoseFields value={dose} onChange={change} tried={must} doctor />
         {x.asks.includes('days') || v.weekdays.length > 0 ? <div><p className="mb-2 font-medium">Дни недели</p><div role="group" aria-label="Дни недели" className="flex flex-wrap gap-2">{WEEKDAY_ORDER.map((d) => <Chip key={d} on={v.weekdays.includes(d)} onClick={() => set({ weekdays: v.weekdays.includes(d) ? v.weekdays.filter((y) => y !== d) : [...v.weekdays, d] })}>{weekdayShort(d)}</Chip>)}</div></div> : null}
+        <DoseFields value={dose} onChange={change} tried={must} doctor />
         <TextField label="Первый день" type="date" value={v.start} onChange={(start) => set({ start })} />
         <TextField label="Последний день" type="date" value={v.end} onChange={(end) => set({ end })} hint={x.every ? undefined : 'Пусто, если срок не назван'} />
       </div></details>

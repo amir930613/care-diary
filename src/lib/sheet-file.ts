@@ -13,6 +13,7 @@ const SURE = 78;
 
 let engine: Promise<Ocr> | undefined, onStep: Step | undefined;
 async function ocr(): Promise<Ocr> {
+  if (!__READER__) throw new SheetError('Здесь можно только вставить текст.');
   engine ??= import('tesseract.js').then(({ createWorker }) => createWorker(['rus', 'eng'], 1, {
     workerPath: `${DIR}worker.js`, corePath: `${DIR}core.js`, langPath: DIR.slice(0, -1), gzip: false, cacheMethod: 'none', workerBlobURL: false,
     logger: (m) => { if (m.status === 'recognizing text') onStep?.(m.progress); }, errorHandler: () => undefined,
@@ -66,6 +67,7 @@ async function fromImage(f: Blob, step: Step): Promise<Read> {
 }
 
 async function fromPdf(f: Blob, step: Step): Promise<Read> {
+  if (!__READER__) throw new SheetError('Здесь можно только вставить текст.');
   const lib = await import('./sheet-pdf');
   lib.GlobalWorkerOptions.workerSrc = `${DIR}pdf.worker.js`;
   const task = lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), disableFontFace: true, useSystemFonts: false });

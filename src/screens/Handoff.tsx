@@ -92,13 +92,15 @@ export function AcceptScreen({ data }: { data?: string | null }) {
   );
 }
 
+/** The reader now and then misses a clear dense code at one size and takes it at another. */
+const SIZES = [1200, 900, 700, 1600, 500];
 function Scanner({ onText }: { onText: (t: string) => Promise<boolean> }) {
   const [state, setState] = useState<'idle' | 'live' | 'none'>('idle'), [miss, setMiss] = useState(false);
   const video = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream>(undefined), file = useRef<HTMLInputElement>(null), busy = useRef(false);
   const stop = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = undefined; };
   useEffect(() => stop, []);
-  const decode = async (src: CanvasImageSource, w: number, h: number): Promise<string | null> => {
-    const k = Math.min(1, 1200 / Math.max(w, h)), c = document.createElement('canvas');
+  const decode = async (src: CanvasImageSource, w: number, h: number, size = 1200): Promise<string | null> => {
+    const k = Math.min(1, size / Math.max(w, h)), c = document.createElement('canvas');
     c.width = Math.round(w * k); c.height = Math.round(h * k);
     const x = c.getContext('2d', { willReadFrequently: true });
     if (!x) return null;
@@ -115,17 +117,18 @@ function Scanner({ onText }: { onText: (t: string) => Promise<boolean> }) {
   useEffect(() => {
     if (state !== 'live' || !video.current || !stream.current) return;
     video.current.srcObject = stream.current;
+    let turn = 0;
     const t = setInterval(() => {
       const v = video.current;
       if (!v?.videoWidth || busy.current) return;
       busy.current = true;
-      void decode(v, v.videoWidth, v.videoHeight).then(async (text) => { if (text) { if (await onText(text)) { navigator.vibrate?.(12); clearInterval(t); stop(); setState('idle'); } else setMiss(true); } }).finally(() => { busy.current = false; });
+      void decode(v, v.videoWidth, v.videoHeight, SIZES[turn++ % SIZES.length]).then(async (text) => { if (text) { if (await onText(text)) { navigator.vibrate?.(12); clearInterval(t); stop(); setState('idle'); } else setMiss(true); } }).finally(() => { busy.current = false; });
     }, 220);
     return () => clearInterval(t);
   }, [state]); // eslint-disable-line
   const fromPhoto = async (f?: File) => {
     if (!f) return;
-    try { const b = await createImageBitmap(f); const text = await decode(b, b.width, b.height); if (!text || !(await onText(text))) setMiss(true); } catch { setMiss(true); }
+    try { const b = await createImageBitmap(f); let text: string | null = null; for (const size of SIZES) if ((text = await decode(b, b.width, b.height, size))) break; if (!text || !(await onText(text))) setMiss(true); } catch { setMiss(true); }
   };
   return (
     <div>
