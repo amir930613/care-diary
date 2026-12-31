@@ -195,3 +195,15 @@ test('a dose taken before midnight is still mentioned after it', async ({ page }
   await page.getByRole('button', { name: 'Принято: Средство' }).click();
   await expect(page.getByText(/Уже отмечено вчера в 23:50/)).toBeVisible();
 });
+
+test('a press on a notification opens the diary and marks the intake, a made-up address does not', async ({ page }) => {
+  await onboard(page);
+  await confirmInstruction(page, 'i1', { slots: [{ period: 'Утро', time: '00:01' }] });
+  const [id, profile] = await page.evaluate(() => new Promise<string[]>((done) => { const o = indexedDB.open('care-diary'); o.onsuccess = () => { const g = o.result.transaction('instructions').objectStore('instructions').get('i1'); g.onsuccess = () => { o.result.close(); done([`${new Date().toLocaleDateString('sv')}|i1|${g.result.confirmed.slots[0].id}`, (JSON.parse(localStorage.getItem('cd:profile') ?? '""') as string) || 'main']); }; }; }));
+  await page.goto(`./#/today?act=done&profile=${profile}&tasks=${encodeURIComponent(id!)}`);
+  await page.reload();
+  await expect(page.getByRole('img', { name: 'Выполнено 0 из 1' })).toBeVisible();
+  await page.evaluate(async ([t, p]) => { await (await caches.open('care-act')).put('care-act', new Response(JSON.stringify({ action: 'done', tasks: [t], profile: p }))); }, [id, profile]);
+  await page.reload();
+  await expect(page.getByRole('img', { name: 'Выполнено 1 из 1' })).toBeVisible();
+});

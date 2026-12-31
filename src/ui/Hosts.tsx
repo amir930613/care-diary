@@ -9,7 +9,7 @@ import { fmtCountdown, toDateKey } from '../lib/format';
 import { acksKey, chime, dueReminders, FOREVER, notify, unlockAudio, type Acks } from '../lib/reminders';
 import { prefs } from '../lib/storage';
 import type { Timer } from '../lib/types';
-import { query, go, useRoute } from '../lib/router';
+import { useRoute } from '../lib/router';
 import { useFeedback } from './feedback';
 import { useDay, useNow, useRegimen } from './hooks';
 import { Button, IconButton } from './kit';
@@ -76,8 +76,9 @@ export function ReminderHost() {
 }
 
 /** Carries out what was pressed on a notification, also when the press has opened the app. */
+/** The same name stands in public/sw-notify.js. */
+const ACT_BOX = 'care-act';
 export function ActHost() {
-  const path = useRoute();
   const { toast, fail } = useFeedback();
   useEffect(() => {
     const run = () => void runAct().then((t) => { if (t) toast(t); }).catch(fail);
@@ -87,12 +88,14 @@ export function ActHost() {
     navigator.serviceWorker?.addEventListener('message', message);
     return () => { off(); navigator.serviceWorker?.removeEventListener('message', message); };
   }, [toast, fail]);
-  useEffect(() => {
-    const q = query(path), action = q.get('act'), profile = q.get('profile');
-    if (!action) return;
-    go('/today', true);
-    if ((action === 'done' || action === 'snooze') && profile) requestAct({ action, profile, tasks: (q.get('tasks') ?? '').split(',') });
-  }, [path]);
+  // The press waits in the app's own storage. An address could be made up by anyone, so it never marks an intake.
+  useEffect(() => { void (async () => {
+    const box = 'caches' in window && !__NATIVE__ ? await caches.open(ACT_BOX) : undefined, left = await box?.match(ACT_BOX);
+    if (!box || !left) return;
+    await box.delete(ACT_BOX);
+    const d = await left.json() as { action?: string; tasks?: string[]; profile?: string };
+    if ((d.action === 'done' || d.action === 'snooze') && Array.isArray(d.tasks) && d.profile) requestAct({ action: d.action, tasks: d.tasks, profile: d.profile });
+  })().catch(() => undefined); }, []);
   return null;
 }
 

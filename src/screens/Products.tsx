@@ -149,7 +149,7 @@ export function ProductScreen({ id }: { id: string }) {
         <p>{p.seller.purpose}</p>
         {p.seller.remark && <p className="mt-4 text-sm text-soft">{p.seller.remark}</p>}
         <p className="mt-4 text-sm text-clay">Это слова продавца, а не назначение. Приложение их не проверяло.</p>
-        <p className="mt-2 text-sm text-soft"><a href={p.seller.url} target="_blank" rel="noopener noreferrer" className="inline-block py-1.5 text-green underline underline-offset-4">{p.seller.site}</a>, проверено {fmtDate(p.seller.checkedAt)}</p>
+        <p className="mt-2 text-sm text-soft"><a href={/^https:\/\//.test(p.seller.url) ? p.seller.url : undefined} target="_blank" rel="noopener noreferrer" className="inline-block py-1.5 text-green underline underline-offset-4">{p.seller.site}</a>, проверено {fmtDate(p.seller.checkedAt)}</p>
       </div></Fold>}
 
       {doctor && Boolean(p.brochure?.warnings?.length) && <div className="mt-3 grid gap-2">{p.brochure?.warnings?.map((w) => <Notice key={w} icon={ShieldAlert}>{w}</Notice>)}</div>}

@@ -7,7 +7,9 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       const open = list.find((c) => c.url.startsWith(self.registration.scope));
       if (open) { if (act) open.postMessage(act); return open.focus(); }
-      return self.clients.openWindow(act ? `${url}#/today?act=${act.action}&profile=${encodeURIComponent(profile ?? '')}&tasks=${encodeURIComponent(tasks.join(','))}` : url);
+      if (!act) return self.clients.openWindow(url);
+      // The address stays plain: whoever writes a link must not be able to mark an intake.
+      return caches.open('care-act').then((c) => c.put('care-act', new Response(JSON.stringify(act)))).then(() => self.clients.openWindow(url));
     }),
   );
 });
