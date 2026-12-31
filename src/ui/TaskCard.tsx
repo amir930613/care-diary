@@ -35,7 +35,7 @@ export function useTaskActions() {
     if (!(await save(task, { status, at: today ? undefined : isoAt(task.date, task.time), ...(reason ? { reason } : {}) }))) return;
     if (status === 'done') navigator.vibrate?.(12);
     const undo = { label: 'Отменить', run: () => void save(task, { status: 'pending' }) };
-    const next = status === 'done' && today ? (await db.instructions.where('status').equals('confirmed').toArray()).find((i) => i.confirmed?.followUp?.afterInstructionId === task.instructionId) : undefined;
+    const next = status === 'done' && today ? (await db.instructions.where('status').equals('confirmed').toArray()).find((i) => i.confirmed?.followUp?.afterInstructionId === task.instructionId && i.confirmed.slots.some((x) => x.period === task.snapshot.period)) : undefined;
     const f = next?.confirmed?.followUp;
     if (next && f) toast(`Выполнено. Далее: ${next.title}`, { action: { label: `Таймер ${f.minutes} мин`, run: () => void startTimer(next.title, f.minutes, next.id).catch(fail) } });
     else toast(status === 'done' ? 'Готово, отмечено' : 'Отмечено: пропущено', { action: undo });

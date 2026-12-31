@@ -89,3 +89,31 @@ test('a file of another kind is refused in plain words', async ({ page }) => {
   await page.getByLabel('Файл со схемой').setInputFiles({ name: 'a.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from('nothing') });
   await expect(page.getByRole('alert')).toContainText('Подойдут фото, PDF, DOCX или текст');
 });
+
+test('tables, pipettes, a mixture and an interval become a schedule', async ({ page }) => {
+  await onboard(page, false);
+  await open(page, '/doctor');
+  await paste(page, ['Это неподтверждённая расшифровка, а не медицинское назначение.', 'Утро', 'Средство\tДозировка',
+    'BIMMUNAL\t1 капля под язык и в носик. 2 раза в день.', 'DOULA\tЧерез 20 минут после BIMMUNAL. 3 капли под язык. 1 раз в день.',
+    'GÜLE GÜLE MATCHA + BP SORBENT\t1/4 чайной ложки на 40 мл воды температурой 45 °С. По 3 пипетки 2 раза в день.',
+    'Вечер', 'BIMMUNAL\t1 капля под язык и в носик.', 'GÜLE GÜLE MATCHA + BP SORBENT\t3 пипетки приготовленного раствора.'].join('\n'));
+  await expect(page.getByRole('heading', { name: 'Нашлось: 3 средства' })).toBeVisible();
+  // The sheet itself says that no doctor confirmed it: nothing is chosen in advance.
+  for (const b of await page.getByRole('checkbox', { name: /BIMMUNAL|DOULA|MATCHA/ }).all()) { await expect(b).not.toBeChecked(); await b.check(); }
+  await page.getByLabel('Объём вашей пипетки, мл').fill('0,5');
+  await expect(page.locator('main')).toContainText('6 пипеток, 3 мл');
+  await page.getByRole('checkbox', { name: /Врач знает возраст/ }).check();
+  await page.getByLabel('Имя врача или документ').fill('Петрова А. А.');
+  await page.getByRole('button', { name: 'Добавить в схему: 3' }).click();
+  await expect(page.getByText('Заполните отмеченное красным или снимите галочку.')).toBeVisible();
+  await page.getByRole('button', { name: '1 капля в нос и 1 капля под язык', exact: true }).click();
+  await page.getByLabel('Сколько GÜLE GÜLE MATCHA').fill('1 г');
+  await page.getByLabel('Сколько BP SORBENT').fill('2 г');
+  await page.getByRole('button', { name: 'Добавить в схему: 3' }).click();
+  await expect(page.getByTestId('task').first()).toBeVisible();
+  await expect(page.locator('main')).toContainText('По 3 пипетки (1,5 мл)');
+  await open(page, '/prep');
+  await page.getByRole('button', { name: /MATCHA/ }).or(page.getByRole('link', { name: /MATCHA/ })).first().click();
+  await expect(page.locator('main')).toContainText('2 г');
+  await expect(page.locator('main')).toContainText('45 °С');
+});

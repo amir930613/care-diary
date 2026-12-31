@@ -57,7 +57,7 @@ export function editEntry(c: Confirmed, e: DosePatch): Confirmed {
   };
 }
 
-export interface PlanItem { instructionId?: string; title: string; confirmed: Confirmed }
+export interface PlanItem { instructionId?: string; /** Id for a new entry, when another one of the same list refers to it. */ newId?: string; title: string; confirmed: Confirmed }
 /** All or nothing: a mistake in one entry leaves the schedule as it was. */
 export async function acceptPlan(items: PlanItem[], d: CareDB = db): Promise<void> {
   await d.transaction('rw', d.instructions, d.versions, d.products, d.settings, async () => {
@@ -66,7 +66,7 @@ export async function acceptPlan(items: PlanItem[], d: CareDB = db): Promise<voi
     for (const x of items) {
       let id = x.instructionId;
       if (!id) {
-        id = uid();
+        id = x.newId ?? uid();
         await d.instructions.add({ id, title: x.title, order: ++order, sourceIds: [], productIds: x.confirmed.productIds, section: x.confirmed.external ? 'external' : x.confirmed.slots[0]?.period ?? 'morning', status: 'needs', reminder: { enabled: false, times: {} }, createdAt: at, updatedAt: at });
       }
       try { await setInstructionStatus(id, 'confirmed', x.confirmed, d); } catch (e) { throw new Error(`${x.title}: ${e instanceof Error ? e.message : 'не удалось сохранить.'}`); }
