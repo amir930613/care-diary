@@ -48,7 +48,7 @@ export function isScheduledOn(c: Confirmed, date: DateKey): boolean {
 
 /** The regimen as it is on one day: phases may change the dose and the times. */
 export function onDate(c: Confirmed, date: DateKey): Confirmed | undefined {
-  if (!isScheduledOn(c, date)) return undefined;
+  if (!isScheduledOn(c, date) || c.breaks?.some((b) => b.from <= date && date <= b.to)) return undefined;
   if (!c.phases) return c;
   const f = c.phases.find((x) => x.from <= date && date <= x.to);
   return f && { ...c, dose: f.dose ?? c.dose, slots: c.slots.filter((s) => f.slots.includes(s.id)) };
@@ -130,3 +130,6 @@ export function groupMarks(groups: TaskGroup[], now: Date): Partial<Record<Perio
 
 export const isOverdue = (t: Task, now: Date): boolean =>
   t.state === 'pending' && t.date === toDateKey(now) && minutesOf(t.time) < minutesOf(toTimeKey(now));
+
+/** Last day of the course, or undefined for one without an end. */
+export const courseEnd = (c: Confirmed): DateKey | undefined => c.endDate ?? c.phases?.map((p) => p.to).sort().at(-1);

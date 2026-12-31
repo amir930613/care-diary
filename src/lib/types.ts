@@ -16,6 +16,12 @@ export interface Stock {
   openedAt?: DateKey;
   expiresAt?: DateKey;
   inShoppingList?: boolean;
+  orderedAt?: DateKey;
+  /**
+   * How many intakes one package lasts. Only the user can know it, so nothing is estimated without the answer.
+   * `left` is what remained at `since`; later intakes are subtracted when the stock is shown.
+   */
+  servings?: { perPack: number; left: number; since: ISO };
 }
 
 /** What a shop or a maker writes about a product. These are advertising claims, never an instruction. */
@@ -83,7 +89,7 @@ export interface Product {
 export type PhotoKind = 'package' | 'ingredients' | 'instructions' | 'other';
 export interface Photo {
   id: string;
-  owner: 'product' | 'journal' | 'source';
+  owner: 'product' | 'journal' | 'source' | 'review';
   ownerId: string;
   kind: PhotoKind;
   blob: Blob;
@@ -144,6 +150,8 @@ export interface Confirmed {
   followUp?: { afterInstructionId: string; minutes: number };
   /** Days with their own dose or times. Outside them there are no tasks. */
   phases?: { from: DateKey; to: DateKey; slots: string[]; dose?: string }[];
+  /** Planned breaks inside the course: no tasks on these days. */
+  breaks?: { from: DateKey; to: DateKey }[];
   /** Who stands behind the entry. Missing = a clinician, as in every version before profiles. */
   basis?: 'clinician' | 'brochure' | 'own';
 }
@@ -221,6 +229,66 @@ export interface JournalEntry {
   updatedAt: ISO;
 }
 
+export type TrackerKind = 'feel' | 'sleep' | 'water' | 'temp' | 'weight' | 'height' | 'symptom' | 'feeding' | 'diaper';
+
+/** One observation. The fields after `note` belong to single kinds, see trackers.ts. */
+export interface TrackRecord {
+  id: string;
+  kind: TrackerKind | 'prn';
+  /** Day the record is counted on. Sleep belongs to the day of waking up. */
+  date: DateKey;
+  at: ISO;
+  /** Missing while a sleep or a feeding is still going on. */
+  end?: ISO;
+  open?: boolean;
+  /** feel 1–5, temp °C, weight kg, height cm, water and formula ml, symptom 0–10. */
+  value?: number;
+  tags?: string[];
+  note?: string;
+  /** Symptom or drink. */
+  name?: string;
+  quality?: number;
+  wakings?: number;
+  minutes?: number;
+  before?: string;
+  place?: string;
+  mode?: 'breast' | 'bottle' | 'solid';
+  /** Seconds at each breast. */
+  left?: number;
+  right?: number;
+  running?: { side: 'left' | 'right'; since: ISO };
+  wet?: boolean;
+  stool?: string;
+  /** Intake «when needed». */
+  prnId?: string;
+  dose?: string;
+  createdAt: ISO;
+  updatedAt: ISO;
+}
+
+/** Something taken only when needed. The dose is typed in by the user, never suggested. */
+export interface Prn {
+  id: string;
+  title: string;
+  productId?: string;
+  dose: string;
+  /** Who allowed it; required for children, pregnancy and breastfeeding. */
+  clinician?: string;
+  rule?: string;
+  createdAt: ISO;
+}
+
+/** Private review of a product. It never leaves the phone by itself. */
+export interface Review {
+  /** Product id: one review per product. */
+  id: string;
+  rating?: number;
+  ease?: number;
+  taste?: number;
+  note?: string;
+  updatedAt: ISO;
+}
+
 export interface PrepRun { id: string; instructionId: string; at: ISO; title: string }
 export interface Timer { id: string; label: string; instructionId?: string; startedAt: number; endsAt: number; fired?: boolean }
 
@@ -239,6 +307,15 @@ export interface Settings {
   profileReady?: boolean;
   /** Version of the built-in product cards already copied into this profile. */
   catalog?: number;
+  /** Trackers chosen for «Сегодня», at most four. Missing = the profile comes from an earlier version. */
+  trackers?: TrackerKind[];
+  waterVolumes?: number[];
+  /** The person's own goal in ml. The diary never suggests one. */
+  waterGoal?: number;
+  /** Extra reminders after the first one. */
+  repeat?: { times: number; every: number };
+  quiet?: { on: boolean; from: TimeKey; to: TimeKey; /** Also silence intakes: only with an explicit choice. */ intakes: boolean };
+  timeZone?: string;
   person?: { sex?: 'female' | 'male'; weightKg?: number; allergies?: string; conditions?: string; health?: HealthFlag[] };
 }
 

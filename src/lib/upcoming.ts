@@ -1,43 +1,53 @@
 import { countOf, shiftDate, toDateKey, toTimeKey } from './format';
-import { FOREVER, reminderTime, type Acks } from './reminders';
-import { buildDay, type RegimenData } from './schedule';
+import { FOREVER, mutesIntake, reminderTime, repeatTimes, type Acks } from './reminders';
+import { buildDay, courseEnd, type RegimenData } from './schedule';
 import type { Settings, TaskLog, Timer } from './types';
 
-/** One system notification of the installed app. */
-export interface Planned { at: Date; body: string }
+/** One system notification of the installed app. `tasks` can be marked right from it. */
+export interface Planned { at: Date; body: string; tasks?: string[] }
 export interface Source { name?: string; data: RegimenData & { settings: Settings }; logs: TaskLog[]; acks: Acks; timers: Timer[] }
 
 const minute = (d: Date): number => Math.floor(d.getTime() / 60_000);
+/** Repeats are planned for a week only, so that they never push later intakes out of the phone's limit. */
+const REPEAT_DAYS = 7;
 
 /** What the phone has to announce by itself during the next days, one notification per minute. */
 export function upcoming(s: Source, now: Date, days: number): Planned[] {
   const { settings, instructions } = s.data;
   const named = settings.showNamesInNotifications;
-  const groups = new Map<number, { at: Date; titles: string[] }>();
-  const add = (at: Date, title: string) => {
+  const groups = new Map<number, { at: Date; titles: string[]; again: string[]; tasks: string[]; ends: string[] }>();
+  const add = (at: Date, title: string, task: string, again = false) => {
     if (at <= now) return;
-    const g = groups.get(minute(at)) ?? { at, titles: [] };
-    if (!g.titles.includes(title)) g.titles.push(title);
+    const g = groups.get(minute(at)) ?? { at, titles: [], again: [], tasks: [], ends: [] };
+    const list = again ? g.again : g.titles;
+    if (!list.includes(title)) list.push(title);
+    if (!g.tasks.includes(task)) g.tasks.push(task);
     groups.set(minute(at), g);
+    return g;
   };
   if (settings.remindersEnabled) {
     let date = toDateKey(now);
     for (let i = 0; i < days; i++, date = shiftDate(date, 1)) {
+      const told = new Set<string>();
       for (const t of buildDay(date, s.data, s.logs, now)) {
-        const time = t.state === 'pending' && reminderTime(t, instructions.find((x) => x.id === t.instructionId));
-        if (!time) continue;
-        add(new Date(`${date}T${time}:00`), t.snapshot.title);
-        const snoozed = s.acks[`${t.id}@${time}`];
-        if (snoozed !== undefined && snoozed < FOREVER) add(new Date(snoozed), t.snapshot.title);
+        const ins = instructions.find((x) => x.id === t.instructionId);
+        const time = t.state === 'pending' && reminderTime(t, ins);
+        if (!time || mutesIntake(time, settings.quiet)) continue;
+        const key = `${t.id}@${time}`, silent = s.acks[key];
+        const g = add(new Date(`${date}T${time}:00`), t.snapshot.title, t.id);
+        if (g && ins?.confirmed && !told.has(ins.id) && courseEnd(ins.confirmed) === shiftDate(date, 1)) { told.add(ins.id); g.ends.push(ins.title); }
+        if (silent !== undefined && silent < FOREVER) add(new Date(silent), t.snapshot.title, t.id);
+        // A dismissed or postponed reminder is not repeated.
+        else if (silent === undefined && i < REPEAT_DAYS) for (const r of repeatTimes(time, settings)) add(new Date(`${date}T${r}:00`), t.snapshot.title, t.id, true);
       }
     }
   }
-  const out: Planned[] = [...groups.values()].map(({ at, titles }) => ({
-    at,
-    body: named
-      ? `${s.name ? `${s.name}, ` : ''}${toTimeKey(at)}: ${titles.join(', ')}`
-      : `${toTimeKey(at)}. По схеме: ${countOf(titles.length, 'средство', 'средства', 'средств')}`,
-  }));
+  const things = (n: number) => countOf(n, 'средство', 'средства', 'средств');
+  const out: Planned[] = [...groups.values()].map(({ at, titles, again, tasks, ends }) => {
+    const main = titles.length ? (named ? titles.join(', ') : `По схеме: ${things(titles.length)}`) : `Ещё не отмечено: ${named ? again.join(', ') : things(again.length)}`;
+    const end = ends.length ? `. Завтра последний день курса${named ? `: ${ends.join(', ')}` : ''}` : '';
+    return { at, tasks, body: named ? `${s.name ? `${s.name}, ` : ''}${toTimeKey(at)}: ${main}${end}` : `${toTimeKey(at)}. ${main}${end}` };
+  });
   for (const t of s.timers) if (!t.fired && t.endsAt > now.getTime()) out.push({ at: new Date(t.endsAt), body: named ? `Время вышло: ${t.label}` : 'Таймер: время вышло' });
   return out.sort((a, b) => a.at.getTime() - b.at.getTime());
 }

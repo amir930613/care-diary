@@ -14,7 +14,7 @@ export const PHOTO_KIND_LABEL: Record<PhotoKind, string> = {
 export const UNKNOWN = 'Не указано';
 export const CLARIFY = 'Требует уточнения';
 
-export const WELLBEING = ['Плохо', 'Слабо', 'Средне', 'Хорошо', 'Отлично'];
+export const WELLBEING = ['Плохо', 'Так себе', 'Средне', 'Хорошо', 'Отлично'];
 export const MOOD = ['Плохое', 'Беспокойное', 'Спокойное', 'Хорошее', 'Радостное'];
 export const SLEEP_QUALITY = ['Очень плохо', 'Беспокойно', 'Средне', 'Хорошо', 'Крепко'];
 export const APPETITE = ['Нет', 'Слабый', 'Обычный', 'Хороший', 'Отличный'];
