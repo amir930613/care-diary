@@ -126,6 +126,29 @@ check(file?.profiles?.[0]?.data?.data?.photos?.length > 5, `the file is saved wh
 sh('input keyevent BACK'); await sleep(2);
 check((await p.evaluate(() => location.hash)) === '#/today', 'the back button returns to «Сегодня»');
 
+// Shortcuts of the icon, on an open and on a closed diary.
+check(['intake', 'temp', 'feel'].every((x) => sh(`dumpsys shortcut ${PKG}`).includes(`id=${x}`)), 'the icon has three shortcuts');
+const quick = (x) => sh(`am start -W -a android.intent.action.VIEW -d dnevnik:quick/${x} -n ${PKG}/.MainActivity`);
+const stop = async () => { sh('input keyevent HOME'); await sleep(2); quiet(`run-as ${PKG} kill ${pid()}`); await sleep(2); await device.close(); device = undefined; };
+const dialog = async () => { try { await p.locator('dialog[open]').waitFor({ timeout: 15_000 }); return true; } catch { return false; } };
+quick('temp'); await sleep(2);
+check(await dialog(), 'a shortcut opens the entry in a running diary'); shot('8c-shortcut');
+sh('input keyevent BACK'); await sleep(1);
+await stop(); quick('feel'); await sleep(6); p = await web();
+check(await dialog(), 'a shortcut opens the entry in a closed diary');
+sh('input keyevent BACK'); await sleep(1);
+const type = async (c) => { for (const d of c) await p.getByRole('button', { name: d, exact: true }).click(); await sleep(3); };
+await p.evaluate(() => { location.hash = '/lock'; });
+await p.getByRole('button', { name: 'Включить замок' }).click(); await type('2580'); await type('2580');
+await stop(); start(); await sleep(6); p = await web();
+check(await p.getByRole('heading', { name: 'Дневник закрыт' }).isVisible() && !(await p.locator('nav').count()), 'the lock is closed after a new start'); shot('8d-lock');
+await type('2580');
+check(await p.locator('nav').count() === 1, 'the code opens the diary');
+await p.evaluate(() => { location.hash = '/lock'; }); await p.getByText('Замок включён').click(); await type('2580');
+check(await p.getByRole('button', { name: 'Включить замок' }).isVisible(), 'the lock can be removed');
+await p.evaluate(() => { location.hash = '/night'; }); await sleep(2); shot('8e-night');
+await p.evaluate(() => { location.hash = '/today'; }); await sleep(1);
+
 const before = uniq().length;
 const crash = quiet('logcat -d -b crash');
 check(!crash.includes(PKG), `no crashes ${crash.includes(PKG) ? crash.slice(0, 1500) : ''}`);

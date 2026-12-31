@@ -65,7 +65,7 @@ function Player({ p, names, onTimer, onDone }: { p: Preparation; names: { id: st
       <Button className="mt-5 w-full" onClick={() => setI(0)}>Готовить: {countOf(p.steps.length, 'шаг', 'шага', 'шагов')}<ArrowRight size={19} aria-hidden /></Button>
     </section>
   );
-  const art = arts[i]!, facts = stepFacts(art, p);
+  const art = arts[i]!, facts = art === 'add' && names.length > 1 ? names.map((a) => `${a.name}: ${a.amount}`) : stepFacts(art, p);
   return (
     <section aria-label={`Шаг ${i + 1} из ${p.steps.length}`} className="rounded-card bg-surface p-5 shadow-card">
       <div aria-hidden className="flex gap-1.5">{p.steps.map((_, n) => <span key={n} className={cx('h-1.5 flex-1 rounded-full transition-colors', n <= i ? 'bg-green' : 'bg-edge')} />)}</div>

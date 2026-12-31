@@ -49,6 +49,14 @@ With «reduce motion» everything becomes a short fade.
 
 `src/guide/Guide.tsx`: six scenes, 33 s without a touch. The light goes from morning to night, and the package, the ribbon and the seven dots stay the same objects from scene to scene. Moving actors use transitions, so a touch can turn them round at any moment. Rules: a title of at most eight words and one line under it, «Пропустить» always visible, example data marked «Пример», no real records, no brand on the package, sound off until asked for.
 
+## Night and simple view
+
+`html.night` replaces the colours with warm, dim ones (no blue, no green) and silences the chime. The simple view shows one intake with a dose of 38 px and two buttons of 80 and 64 px; the tab bar is gone until «Обычный вид» is pressed.
+
+## Lessons and preparation
+
+Six lessons in `src/screens/Lessons.tsx`, four beats of 3.2 s each, with a pause, a way back and a repeat. The preparation in `src/ui/StepScene.tsx` keeps one glass through all steps; the picture is chosen by the first action in the words of the card (`src/lib/steps.ts`) and never adds an amount of its own.
+
 ## Words
 
 Russian, «вы», short whole sentences. A button says what will happen. An error says what to do. Seller's words are always labelled as the seller's. The app never praises, scolds or counts streaks.

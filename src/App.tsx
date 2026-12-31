@@ -61,7 +61,7 @@ const TABS = [
 ];
 /** Forms take the whole screen, so the only way on is their own button. */
 const FOCUS = ['plan', 'add', 'edit', 'verify', 'profile', 'night', 'share', 'accept', 'lesson', 'breathe'];
-const isForm = (path: string): boolean => FOCUS.includes(path.split(/[/?]/)[1] ?? '') || /^\/(cards\/\w+\/new|card\/[^/]+\/edit|emergency\/edit|health\/own\/.+)/.test(path);
+const isForm = (path: string): boolean => FOCUS.includes(path.split(/[/?]/)[1] ?? '') || /^\/(cards\/\w+\/new|card\/[^/]+\/edit|emergency\/edit|health\/own\/.+|prep\/.+)/.test(path);
 
 type Params = Record<string, string>;
 const ROUTES: [string, (p: Params, path: string) => ReactNode][] = [

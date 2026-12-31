@@ -8,6 +8,11 @@
 - **Seller's plan for adults** repeats a brochure. It is not medical advice, and it is unavailable for people under 18, in pregnancy and while breastfeeding.
 - **Date and time pickers** are the phone's own, so inside a field they follow the phone's region format. All other text uses the 24-hour format.
 - **Stock** is counted only from the answer to «На сколько приёмов хватает упаковки?» and real marks. Drops and pinches cannot be converted, so without an answer nothing is counted.
+- **Lock** closes the screen; the records are not encrypted by it, and a forgotten code cannot be recovered. In a browser the preview in the list of open apps may still show the last screen.
+- **Handing the schedule over** copies it once; later marks and changes stay on each phone. The code holds a link to the published site: an ordinary phone camera opens that site, so scan it from «Принять схему» inside the diary until version 3.1 is published there.
+- **Growth charts** use the WHO standards for children under five; they are not corrected for a birth before term. The diary shows the lines and gives no judgement.
+- **Cycle forecast** is a rough window from the person's own records, not for contraception. **Coincidences** only count days and leave products out.
+- **Visit reminders** come by themselves only in the installed Android app; the web version shows a line on «Сегодня» and offers a calendar file.
 - **One diary on two phones** is not possible: there is no server. A parent can send the other one a text summary of the day.
 - **Requests and reviews** are texts the person sends with the phone's own share window. The app does not know whether they were delivered.
 - **Body map** is a simplified drawing for orientation, not a medical atlas.

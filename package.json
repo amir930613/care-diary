@@ -1,7 +1,7 @@
 {
   "name": "care-diary",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.1.0",
   "type": "module",
   "description": "Дневник ухода — private, offline-first care diary (PWA)",
   "scripts": {
