@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowUpRight, Bell, CalendarClock, Check, ChevronDown, ChevronRight, CircleAlert, Globe, HeartPulse, ListChecks, Moon, Pill, Sun, X } from 'lucide-react';
+import { ArrowUpRight, Bell, CalendarClock, Check, ChevronDown, ChevronRight, CircleAlert, Globe, HeartPulse, ListChecks, Moon, MoonStar, Pill, Sun, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { db, patchSettings } from '../lib/db';
 import { countOf, fmtDay, fmtTime, fmtWeekday, toDateKey, toTimeKey } from '../lib/format';
@@ -54,6 +54,7 @@ export function Today() {
         <div className="-mr-3 flex items-center justify-between gap-2">
           <h1 tabIndex={-1} className="min-w-0"><span className="sr-only">Сегодня: </span>
             <button type="button" onClick={() => go('/profiles')} aria-label={`Профиль: ${s.personName ?? 'без имени'}`} className="press flex min-h-12 max-w-full items-center gap-2 text-left text-2xl leading-tight font-bold"><span className="min-w-0 text-balance break-words">{hello(s, today, now)}</span><ChevronDown size={22} strokeWidth={1.8} className="shrink-0 text-soft" aria-hidden /></button></h1>
+          {(now.getHours() >= 22 || now.getHours() < 6) && <IconButton icon={MoonStar} label="Ночной экран" className="ml-auto text-ink!" onClick={() => go('/night')} />}
           <IconButton icon={Bell} label="Напоминания" className="text-ink!" onClick={() => go('/reminders')} />
         </div>
         {(t.total > 0 || list.some((r) => r.kind === 'sleep')) && <Ribbon marks={ribbonMarks(tasks, now)} sleep={list.filter((r) => r.kind === 'sleep')} now={now} done={t.done} total={t.total} />}

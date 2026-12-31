@@ -233,7 +233,7 @@ export async function summary(kind: TrackerKind, today: DateKey, d: CareDB = db)
     const text = tracker(kind).day === 'avg' || kind === 'cycle' || tracker(kind).own?.type === 'yes' ? last.text.split(', ')[0]! : v == null ? undefined : fmtValue(kind, v);
     return { value: text, when: 'сегодня', today: true, last, open };
   }
-  return { value: last.text.split(', ')[0], when: last.date === shiftDate(today, -1) ? 'вчера' : last.date, today: false, last, open };
+  return { value: kind === 'move' && last.value ? fmtMinutes(last.value) : last.text.split(', ')[0], when: last.date === shiftDate(today, -1) ? 'вчера' : last.date, today: false, last, open };
 }
 
 export const openRecord = async (kind: TrackerKind, d: CareDB = db): Promise<TrackRecord | undefined> =>

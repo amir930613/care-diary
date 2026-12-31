@@ -126,12 +126,15 @@ test('preparation, timer and interval between products', async ({ page }) => {
   await page.getByRole('button', { name: 'Закрыть таймер' }).click();
   await expect(page.getByRole('timer')).toHaveCount(0);
   await open(page, '/prep/i4');
-  await expect(page.getByText('HERBAL MATCHA №1')).toBeVisible();
-  await expect(page.getByText('GÜLE GÜLE MATCHA')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Средство готово' })).toBeDisabled();
-  await page.getByRole('button', { name: /первый/ }).click();
-  await page.getByRole('button', { name: /второй/ }).click();
-  await page.getByRole('button', { name: 'Средство готово' }).click();
+  await expect(page.getByText('HERBAL MATCHA №1').first()).toBeVisible();
+  await expect(page.getByText('GÜLE GÜLE MATCHA').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Готовить: 2 шага' }).click();
+  const step = page.getByRole('region', { name: 'Шаг 1 из 2' });
+  await expect(step.getByText('первый')).toBeVisible();
+  await page.getByRole('button', { name: 'Дальше' }).click();
+  await expect(page.getByRole('region', { name: 'Шаг 2 из 2' }).getByText('второй')).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'Готово' }).click();
+  await expect(page.getByRole('heading', { name: 'Средство готово' })).toBeVisible();
   await expect(page.getByText(/Последняя подготовка/)).toBeVisible();
 });
 

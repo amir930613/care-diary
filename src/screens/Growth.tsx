@@ -2,11 +2,12 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, Ruler } from 'lucide-react';
 import { useState } from 'react';
 import { WHO, WHO_CHECKED, WHO_SOURCE, type GrowthKind, type GrowthRow } from '../data/who';
-import { db } from '../lib/db';
+import { db, patchSettings } from '../lib/db';
 import { countOf, daysBetween, fmtDate, fmtNumber, toDateKey } from '../lib/format';
 import { ageInMonths } from '../lib/person';
 import { go } from '../lib/router';
 import { ticks } from '../ui/Chart';
+import { useFeedback } from '../ui/feedback';
 import { openEntry } from '../ui/entry-store';
 import { useSettings } from '../ui/hooks';
 import { Button, Empty, Page, Segmented } from '../ui/kit';
@@ -47,13 +48,15 @@ function Curves({ rows, points, until, unit }: { rows: GrowthRow[]; points: Poin
 
 export function Growth() {
   const s = useSettings();
+  const { fail } = useFeedback();
   const [kind, setKind] = useState<GrowthKind>('weight');
   const [span, setSpan] = useState<'12' | '24' | '60' | null>(null);
   const birth = s?.personBirthDate;
   const points = useLiveQuery(async () => (birth ? (await db.records.where('[kind+at]').between([kind, ''], [kind, '\uffff']).toArray()).filter((r) => r.value !== undefined && r.date >= birth).map((r): Point => ({ m: monthsOld(birth, r.date), v: r.value!, date: r.date })).filter((p) => p.m <= 60.99) : []), [kind, birth]);
   if (!s || !points) return <div aria-busy="true" className="min-h-dvh" />;
   const sex = s.person?.sex;
-  if (!birth || !sex) return <Page title="Графики роста" fallback="/health"><Empty icon={Ruler} title={sex ? 'Нужна дата рождения' : 'Нужен пол ребёнка'} text="У мальчиков и девочек разные таблицы. Укажите это в профиле." action={<Button onClick={() => go('/profile')}>Открыть профиль</Button>} /></Page>;
+  if (birth && !sex) return <Page title="Графики роста" fallback="/health"><Empty icon={Ruler} title="Кто у вас?" text="У мальчиков и девочек разные таблицы." action={<div className="flex gap-3">{([['male', 'Мальчик'], ['female', 'Девочка']] as const).map(([k, l]) => <Button key={k} variant="outline" onClick={() => void patchSettings({ person: { ...s.person, sex: k } }).catch(fail)}>{l}</Button>)}</div>} /></Page>;
+  if (!birth || !sex) return <Page title="Графики роста" fallback="/health"><Empty icon={Ruler} title="Нужна дата рождения" text="Укажите её в профиле, и график построится сам." action={<Button onClick={() => go('/profile')}>Открыть профиль</Button>} /></Page>;
   const age = ageInMonths(birth, toDateKey(new Date()));
   const until = Number(span ?? (age < 12 ? '12' : age < 24 ? '24' : '60'));
   return (

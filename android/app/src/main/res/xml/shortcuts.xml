@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="intake"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/quick_intake">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="dnevnik:quick/intake"
+            android:targetPackage="ru.dnevnikuhoda.app"
+            android:targetClass="ru.dnevnikuhoda.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="temp"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/quick_temp">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="dnevnik:quick/temp"
+            android:targetPackage="ru.dnevnikuhoda.app"
+            android:targetClass="ru.dnevnikuhoda.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="feel"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/quick_feel">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="dnevnik:quick/feel"
+            android:targetPackage="ru.dnevnikuhoda.app"
+            android:targetClass="ru.dnevnikuhoda.app.MainActivity" />
+    </shortcut>
+</shortcuts>

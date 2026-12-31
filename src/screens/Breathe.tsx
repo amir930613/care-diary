@@ -2,6 +2,7 @@ import { Play, Square, Vibrate } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { countOf } from '../lib/format';
 import { prefs } from '../lib/prefs';
+import { useNightColours } from '../ui/hooks';
 import { Button, Chip, cx, Page, Switch } from '../ui/kit';
 
 type Phase = [label: string, seconds: number, size: number];
@@ -12,7 +13,8 @@ export const BREATHS: { id: string; title: string; text: string; phases: Phase[]
   { id: 'square', title: 'Квадрат', text: 'Вдох, пауза, выдох, пауза по 4 секунды', phases: [['Вдох', 4, BIG], ['Пауза', 4, BIG], ['Выдох', 4, SMALL], ['Пауза', 4, SMALL]] },
 ];
 /** Three short exercises. The circle is the instruction: it grows on the way in and shrinks on the way out. */
-export function Breathe() {
+export function Breathe({ night = false }: { night?: boolean }) {
+  useNightColours(night);
   const [id, setId] = useState(BREATHS[0]!.id), [minutes, setMinutes] = useState(1), [run, setRun] = useState<{ at: number } | null>(null), [now, setNow] = useState(0), [over, setOver] = useState(false);
   const [buzz, setBuzz] = useState(() => prefs.get('breathe-buzz', true));
   const b = BREATHS.find((x) => x.id === id)!, round = b.phases.reduce((n, p) => n + p[1], 0);
@@ -35,7 +37,7 @@ export function Breathe() {
   const start = () => { setOver(false); setNow(Date.now()); setRun({ at: Date.now() }); };
   const size = live ? phase[2] : 0.72;
   return (
-    <Page title="Дыхание" fallback="/health">
+    <Page title="Дыхание" fallback={night ? '/night' : '/health'}>
       <div className="grid justify-items-center">
         <div className="relative grid aspect-square w-full max-w-[340px] place-items-center">
           <span aria-hidden className="absolute inset-[3%] rounded-full border border-edge" />

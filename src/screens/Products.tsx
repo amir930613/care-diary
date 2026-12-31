@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Boxes, ChevronRight, FlaskConical, PencilLine, Plus, ScrollText, ShieldAlert } from 'lucide-react';
+import { Boxes, ChevronRight, FlaskConical, PencilLine, Plus, ScrollText, ShieldAlert, QrCode } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { db } from '../lib/db';
 import { daysBetween, fmtDate, fmtDay, fmtShort, fmtTime, shiftDate, toDateKey } from '../lib/format';
@@ -10,6 +10,7 @@ import { isChild, needsDoctor } from '../lib/person';
 import { go } from '../lib/router';
 import { courseEnd, onDate } from '../lib/schedule';
 import type { DateKey, Instruction, Product, Settings } from '../lib/types';
+import { AskDoctor } from '../ui/AskDoctor';
 import { useFeedback } from '../ui/feedback';
 import { usePhotos, useProducts, useRegimen, useStock, type StockInfo } from '../ui/hooks';
 import { Button, Card, cx, Empty, Facts, Fold, IconButton, Lift, List, Notice, Page, Row, Section, Switch, TabHeader, TextArea, TextField } from '../ui/kit';
@@ -54,7 +55,8 @@ export function Products() {
       {all.length === 0 && <Empty icon={ScrollText} title="Схемы пока нет" text="Составьте её за один раз: все средства на одном экране." />}
       {([['Сейчас принимаете', now, undefined], ['Дальше по схеме', later, undefined], ['На паузе', paused, 'на паузе'], ['Курс закончен', over, 'закончено']] as const).map(([title, list, note]) => list.length > 0 && <section key={title} className="mt-5"><h2 className="text-xl font-semibold">{title}</h2><ul className="divide-y divide-line">{list.map((x) => row(x, note))}</ul></section>)}
       <Button className="mt-5 w-full" variant={all.length ? 'outline' : 'primary'} icon={Plus} onClick={() => go('/plan')}>{all.length ? 'Добавить средство' : 'Составить схему'}</Button>
-      {(written > 0 || all.some((x) => x.i.confirmed?.preparation)) && <List className="mt-6">
+      {(written > 0 || all.length > 0) && <List className="mt-6">
+        {all.length > 0 && <Row icon={QrCode} title="Передать схему" sub="Код для второго родителя или няни" to="/share" />}
         {all.some((x) => x.i.confirmed?.preparation) && <Row icon={FlaskConical} title="Как приготовить" to="/prep" />}
         {written > 0 && <Row icon={ScrollText} title="Рукописная схема" to="/sources" />}
       </List>}
@@ -168,6 +170,7 @@ export function ProductScreen({ id }: { id: string }) {
         <List>{logs.slice(0, 20).map((l) => <Row key={l.id} title={`${fmtShort(l.date)}, ${l.at ? fmtTime(l.at) : l.snapshot.time}`} sub={`${TASK_STATE_LABEL[l.status as 'done' | 'skipped']}${l.note ? `. ${l.note}` : ''}`} to={`/day/${l.date}`} />)}</List>
       </Section>}
       <Fold title="Мой отзыв"><ReviewBlock p={p} /></Fold>
+      <AskDoctor about={p.name} className="mt-4 w-full" />
       {stockOpen && <StockSheet p={p} left={st?.left} onClose={() => setStockOpen(false)} />}
     </Page>
   );

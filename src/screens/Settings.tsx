@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarPlus, CircleHelp, CirclePlay, DatabaseBackup, MessageCircleHeart, ShieldQuestion, Download, FileInput, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { BellRing, CalendarPlus, CircleHelp, CirclePlay, DatabaseBackup, MessageCircleHeart, MoonStar, GraduationCap, ScanLine, ShieldPlus, ShieldQuestion, Download, FileInput, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveFile } from '../lib/blobs';
 import { exportBackup, forgetLastExport, isEncrypted, parseJson, readBackup, restoreBackup, type BackupFile } from '../lib/backup';
 import { db, patchSettings } from '../lib/db';
 import { countOf, daysBetween, fmtDateTime, isTimeKey, toDateKey } from '../lib/format';
 import { remindersIcs } from '../lib/ics';
+import { useLockConfig } from '../lib/lock';
 import { PERIOD_LABEL, PERIODS } from '../lib/labels';
 import { importRegimen, validateRegimen, type RegimenFile } from '../lib/regimen';
 import { chime, inQuiet, unlockAudio } from '../lib/reminders';
@@ -24,6 +25,7 @@ export function SettingsScreen() {
   const s = useSettings();
   const last = useLiveQuery(async () => (await db.backups.where('id').notEqual('').toArray()).filter((b) => b.kind === 'export').sort((a, b) => b.at.localeCompare(a.at))[0] ?? null);
   const { ask, fail } = useFeedback();
+  const lock = useLockConfig();
   const [theme, setTheme] = useState<Theme>(() => prefs.get('theme', 'system'));
   if (!s || last === undefined) return <div aria-busy="true" className="min-h-dvh" />;
   const wipe = async () => {
@@ -37,6 +39,7 @@ export function SettingsScreen() {
       <ProfileRow s={s} />
       <List className="mt-3">
         <Row icon={CirclePlay} title="Как пользоваться" sub="Один день с дневником, меньше минуты" to="/guide" />
+        <Row icon={GraduationCap} title="Короткие уроки" sub="Шесть уроков по 13 секунд" to="/lessons" />
         <Row icon={CircleHelp} title="Помощь" sub="Ответы на вопросы, без интернета" to="/help" />
         <Row icon={MessageCircleHeart} title="Отзыв о дневнике" to="/request?topic=app" />
       </List>
@@ -45,7 +48,14 @@ export function SettingsScreen() {
         {!__NATIVE__ && <Row icon={Smartphone} title="Установить на телефон" sub={isStandalone() ? 'Уже установлено' : 'Чтобы открывать как обычное приложение'} to="/install" />}
         <Row icon={DatabaseBackup} title="Сохранить копию" sub={age === null ? <span className="text-clay">Копии ещё нет</span> : age === 0 ? 'Последняя: сегодня' : <span className={age > 14 ? 'text-clay' : ''}>Последняя: {countOf(age, 'день', 'дня', 'дней')} назад</span>} to="/backup" />
       </List>
-      <Section title="Оформление"><Segmented label="Тема" value={theme} onChange={(t) => { setTheme(t); prefs.set('theme', t); applyTheme(t); }} options={[{ value: 'system', label: 'Как в системе' }, { value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Тёмная' }]} /></Section>
+      <Section title="Безопасность"><List>
+        <Row icon={ShieldPlus} title="Экстренная карточка" sub="Аллергии, лекарства и кому звонить" to="/emergency" />
+        <Row icon={LockKeyhole} title="Замок" sub={lock ? 'Включён' : 'Код, чтобы открыть дневник'} to="/lock" />
+        <Row icon={ScanLine} title="Принять схему" sub="Код с другого телефона" to="/accept" />
+      </List></Section>
+      <Section title="Оформление"><Segmented label="Тема" value={theme} onChange={(t) => { setTheme(t); prefs.set('theme', t); applyTheme(t); }} options={[{ value: 'system', label: 'Как в системе' }, { value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Тёмная' }]} />
+        <List className="mt-3"><Switch label="Простой вид" sub="Один приём на экране и две большие кнопки. Для бабушки или няни" checked={Boolean(s.simple)} onChange={(simple) => void patchSettings({ simple }).then(() => { if (simple) go('/today'); }).catch(fail)} />
+          <Row icon={MoonStar} title="Ночной экран" sub="Тёплый, тусклый и без звука" to="/night" /></List></Section>
       <Section title="Прочее"><List>
         <Row icon={Info} title="О приложении" to="/about" />
         <Row icon={FileInput} title="Личные записи из файла" sub="Необязательно. Средства уже в приложении" to="/import" />

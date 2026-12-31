@@ -1,18 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Baby, Check, Droplet, Milk, Moon, Sun, Thermometer, Wind, X, type LucideIcon } from 'lucide-react';
-import { useEffect } from 'react';
 import { db } from '../lib/db';
 import { fmtTime, toDateKey, toTimeKey } from '../lib/format';
 import { ageInMonths } from '../lib/person';
 import { back, go } from '../lib/router';
-import { applyTheme } from '../lib/theme';
-import { prefs } from '../lib/prefs';
 import { forgotten, startSleep, stopSleep } from '../lib/trackers';
 import type { TrackerKind, TrackRecord } from '../lib/types';
 import { openEntry } from '../ui/entry-store';
 import { she } from '../ui/entry-kit';
 import { useFeedback } from '../ui/feedback';
-import { useDay, useNow, useSettings } from '../ui/hooks';
+import { useDay, useNightColours, useNow, useSettings } from '../ui/hooks';
 import { useTaskActions } from '../ui/TaskCard';
 
 const ago = (iso: string, now: number): string => { const m = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000)); return m < 1 ? 'только что' : m < 60 ? `${m} мин назад` : m < 1440 ? `${Math.floor(m / 60)} ч ${m % 60 ? `${m % 60} мин ` : ''}назад` : ''; };
@@ -27,12 +24,7 @@ export function Night() {
     const one = async (k: TrackerKind) => (await db.records.where('[kind+at]').between([k, ''], [k, '\uffff']).last()) ?? null;
     return { feeding: await one('feeding'), diaper: await one('diaper'), sleep: await one('sleep'), temp: await one('temp'), water: await one('water') };
   });
-  useEffect(() => {
-    const e = document.documentElement;
-    e.classList.add('dark', 'night');
-    if (__NATIVE__) void import('../lib/native').then((m) => m.paintBars(true));
-    return () => { e.classList.remove('night'); applyTheme(prefs.get('theme', 'system')); };
-  }, []);
+  useNightColours(true);
   if (!s || !tasks || !last) return <div aria-busy="true" className="min-h-dvh" />;
   const small = s.personBirthDate !== undefined && ageInMonths(s.personBirthDate, today) < 48;
   const asleep = last.sleep?.open ? last.sleep : null;
@@ -54,7 +46,7 @@ export function Night() {
           {tile(Baby, 'Подгузник', when(last.diaper), () => openEntry('diaper'))}
           {tile(Thermometer, 'Температура', when(last.temp), () => openEntry('temp'), true)}
         </> : <>
-          {tile(Wind, 'Дыхание', 'чтобы уснуть', () => go('/breathe'))}
+          {tile(Wind, 'Дыхание', 'чтобы уснуть', () => go('/breathe?night'))}
           {tile(Droplet, 'Вода', when(last.water), () => openEntry('water'))}
           {tile(Thermometer, 'Температура', when(last.temp), () => openEntry('temp'), true)}
         </>}

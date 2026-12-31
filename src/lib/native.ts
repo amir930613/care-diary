@@ -78,8 +78,8 @@ async function plan(now: Date): Promise<ReturnType<typeof item>[]> {
   const all: { id: number; p: Planned; profile: string }[] = [];
   for (const [n, who] of profiles.entries()) {
     const list = await withProfile(who.id, async (d) => {
-      const [instructions, versions, settings, logs, timers] = await Promise.all([d.instructions.toArray(), d.versions.toArray(), getSettings(d), d.logs.where('date').aboveOrEqual(toDateKey(now)).toArray(), d.timers.toArray()]);
-      return upcoming({ name: profiles.length > 1 ? who.name : undefined, data: { instructions, versions, settings }, logs, timers, acks: prefs.get<Acks>(acksKey(who.id), {}) }, now, DAYS);
+      const [instructions, versions, settings, logs, timers, cards] = await Promise.all([d.instructions.toArray(), d.versions.toArray(), getSettings(d), d.logs.where('date').aboveOrEqual(toDateKey(now)).toArray(), d.timers.toArray(), d.cards.where('kind').anyOf('visit', 'vaccine').toArray()]);
+      return upcoming({ name: profiles.length > 1 ? who.name : undefined, data: { instructions, versions, settings }, logs, timers, cards, acks: prefs.get<Acks>(acksKey(who.id), {}) }, now, DAYS);
     });
     all.push(...limit(list, Math.floor(MAX / profiles.length), now, DAYS).map((p) => ({ id: idOf(p.at, n), p, profile: who.id })));
   }
@@ -132,7 +132,10 @@ export function startNative(): void {
     if ((actionId === 'done' || actionId === 'snooze') && tasks?.length) { go('/today'); requestAct({ action: actionId, tasks, profile: profile ?? activeProfile }); return; }
     if (profile && profile !== activeProfile) openProfile(profile); else go('/today');
   });
-  liveQuery(() => Promise.all([db.instructions.toArray(), db.logs.where('date').aboveOrEqual(toDateKey(new Date())).toArray(), db.settings.toArray(), db.timers.toArray()])).subscribe({ next: () => requestSync(), error: () => undefined });
+  const quick = (url?: string) => { const what = /^dnevnik:quick\/(intake|temp|feel)$/.exec(url ?? '')?.[1]; if (what) go(`/quick/${what}`, true); };
+  void App.getLaunchUrl().then((u) => quick(u?.url));
+  void App.addListener('appUrlOpen', ({ url }) => quick(url));
+  liveQuery(() => Promise.all([db.instructions.toArray(), db.logs.where('date').aboveOrEqual(toDateKey(new Date())).toArray(), db.settings.toArray(), db.timers.toArray(), db.cards.toArray()])).subscribe({ next: () => requestSync(), error: () => undefined });
 }
 
 export function paintBars(dark: boolean): void {

@@ -25,7 +25,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Чтобы добавить фото упаковки или наблюдения. Фото остаётся на телефоне.</string>
+	<string>Чтобы добавить фото или прочитать код схемы. Снимки остаются на телефоне.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Чтобы добавить фото упаковки или наблюдения. Фото остаётся на телефоне.</string>
 	<key>LSRequiresIPhoneOS</key>

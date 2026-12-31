@@ -21,7 +21,7 @@ const slide = { initial: { y: -24, opacity: 0 }, animate: { y: 0, opacity: 1 }, 
 const saved = (today: string): Acks => Object.fromEntries(Object.entries(prefs.get<Acks>(ACKS, {})).filter(([k]) => k.startsWith(today)));
 
 /** In-app reminders. They work only while the app is open: a server-less web app cannot promise more. */
-export function ReminderHost() {
+export function ReminderHost({ hidden }: { /** Behind the lock it only makes itself heard. */ hidden?: boolean } = {}) {
   const now = useNow();
   const path = useRoute();
   const today = toDateKey(now);
@@ -57,7 +57,7 @@ export function ReminderHost() {
     <div className="no-print pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center px-3 pt-[max(10px,env(safe-area-inset-top))]">
       <AnimatePresence>
         {/* «Сегодня» already shows the same intake with its button. */}
-        {first && reg && !/^\/today/.test(path) && (
+        {first && reg && !hidden && !/^\/(today|night)/.test(path) && (
           <motion.section key={first.key} {...slide} role="alert" className="pointer-events-auto w-full max-w-[460px] rounded-card bg-surface p-4 shadow-up">
             <div className="flex items-start gap-3">
               <BellRing size={22} className="mt-0.5 shrink-0 text-green" aria-hidden />

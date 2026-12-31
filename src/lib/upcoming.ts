@@ -1,11 +1,12 @@
 import { countOf, shiftDate, toDateKey, toTimeKey } from './format';
+import { cardReminders } from './cards';
 import { FOREVER, mutesIntake, reminderTime, repeatTimes, type Acks } from './reminders';
 import { buildDay, courseEnd, type RegimenData } from './schedule';
-import type { Settings, TaskLog, Timer } from './types';
+import type { HealthCard, Settings, TaskLog, Timer } from './types';
 
 /** One system notification of the installed app. `tasks` can be marked right from it. */
 export interface Planned { at: Date; body: string; tasks?: string[]; /** Only repeats something announced before. */ again?: boolean }
-export interface Source { name?: string; data: RegimenData & { settings: Settings }; logs: TaskLog[]; acks: Acks; timers: Timer[] }
+export interface Source { name?: string; data: RegimenData & { settings: Settings }; logs: TaskLog[]; acks: Acks; timers: Timer[]; cards?: HealthCard[] }
 
 const minute = (d: Date): number => Math.floor(d.getTime() / 60_000);
 /** Repeats are planned for the nearest week only. */
@@ -52,6 +53,11 @@ export function upcoming(s: Source, now: Date, days: number): Planned[] {
     return { at, tasks, ...(titles.length ? {} : { again: true }), body: named ? `${s.name ? `${s.name}, ` : ''}${toTimeKey(at)}: ${main}${rest}${end}` : `${toTimeKey(at)}. ${main}${rest}${end}` };
   });
   for (const t of s.timers) if (!t.fired && t.endsAt > now.getTime()) out.push({ at: new Date(t.endsAt), body: named ? `Время вышло: ${t.label}` : 'Таймер: время вышло' });
+  // Visits and vaccinations, at nine in the morning. The name of the doctor stays inside the diary.
+  if (settings.remindersEnabled) for (const c of s.cards ?? []) for (const r of cardReminders(c)) {
+    const at = new Date(`${r.date}T09:00:00`);
+    if (at > now && r.date <= shiftDate(toDateKey(now), days - 1)) out.push({ at, body: `${s.name && named ? `${s.name}. ` : ''}${r.text}${c.time ? ` в ${c.time}` : ''}${named ? `: ${c.title}` : ''}` });
+  }
   return out.sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 

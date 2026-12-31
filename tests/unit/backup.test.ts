@@ -31,14 +31,14 @@ test('encrypted backup hides content and needs the right password', async () => 
 test('files of version 1 are migrated', () => {
   const base = { products: [], photos: [], sources: [], instructions: [], versions: [], logs: [], settings: [] };
   const v = validateBackup({ format: 'care-diary-backup', version: 1, data: { ...base, journal: [{ id: 'j', date: '2026-06-01', time: '10:00' }] } });
-  expect(v.version).toBe(3);
-  expect([v.data.records, v.data.prn, v.data.reviews]).toEqual([[], [], []]);
+  expect(v.version).toBe(4);
+  expect([v.data.records, v.data.prn, v.data.reviews, v.data.cards]).toEqual([[], [], [], []]);
   expect(v.data.journal[0]).toMatchObject({ digestion: [], skin: [] });
   expect(v.data.prepRuns).toEqual([]);
 });
 test('a copy made in 2.2.0 opens in 3.0 with every record', async () => {
   const full = await createBackup(await filled());
-  const { records: _r, prn: _p, reviews: _v, ...old } = full.data;
+  const { records: _r, prn: _p, reviews: _v, cards: _c, ...old } = full.data;
   const d = freshDb();
   await restoreBackup(validateBackup({ ...full, version: 2, data: structuredClone(old) }), false, d);
   const back = (await createBackup(d)).data;

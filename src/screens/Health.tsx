@@ -1,13 +1,18 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookHeart, CalendarDays, Check, ChartNoAxesColumn, ChevronRight, FileText, PersonStanding, Pill, Plus, Search, Stethoscope, Trash2 } from 'lucide-react';
+import { BookHeart, CalendarDays, CalendarRange, Check, ChartNoAxesColumn, ChevronRight, FileText, GitCompareArrows, Grid3x3, Heart, IdCard, Images, PersonStanding, Pill, Plus, Ruler, Search, ShieldPlus, SquarePen, Stethoscope, Trash2, Wind, type LucideIcon } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { db, patchSettings } from '../lib/db';
-import { daysBetween, fmtTime, relativeDay, shiftDate, toDateKey } from '../lib/format';
+import { countOf, daysBetween, fmtDay, fmtTime, relativeDay, shiftDate, toDateKey } from '../lib/format';
+import { removeRecord } from '../lib/cards';
+import { cycleInfo, habitDays } from '../lib/insights';
+import { ageInMonths } from '../lib/person';
 import { search } from '../lib/search';
 import { go } from '../lib/router';
 import { available, byDay, chosen, fmtValue, isTracker, MAX_ON_TODAY, readings, recordText, suggested, tracker, allTrackers, type Reading } from '../lib/trackers';
 import type { Settings, TrackerKind } from '../lib/types';
+import { AskDoctor } from '../ui/AskDoctor';
 import { DayChart } from '../ui/Chart';
+
 import { openEntry } from '../ui/entry-store';
 import { DEFAULT_VOLUMES, EntryForm } from '../ui/EntryForms';
 import { trackerIcon, whenText } from '../ui/EntryHost';
@@ -26,22 +31,34 @@ export function Health() {
   if (!s || !sums) return <Wait />;
   // Chosen ones and everything that already has records: no empty cards.
   const shown = [...new Set([...mine, ...kinds.filter((k) => sums[k]?.last)])];
-  const lead = shown.find((k) => sums[k]?.last && k !== 'symptom');
+  const lead = shown.find((k) => sums[k]?.last && !['symptom', 'cycle', 'body'].includes(k) && tracker(k).own?.type !== 'yes');
   return (
     <>
       <TabHeader title="Здоровье" flush={Boolean(lead)} />
       {lead && <Lead k={lead} sums={sums} today={today} />}
       {shown.length > 0 && <section className="mt-6"><h2 className="mb-1 text-xl font-semibold">Показатели</h2><ul className="divide-y divide-line">{shown.map((k) => <TrackerLine key={k} k={k} sums={sums} today={today} />)}</ul></section>}
       <button type="button" onClick={() => go('/health/add')} className={cx('press flex min-h-14 w-full items-center gap-3.5 text-left font-semibold text-green', !shown.length && 'mt-4')}><Plus size={23} aria-hidden />Добавить показатель</button>
-      <section className="mt-6"><h2 className="mb-1 text-xl font-semibold">Всё о здоровье</h2>
+      {links(s, today).map(([group, l]) => <section key={group} className="mt-6"><h2 className="mb-1 text-xl font-semibold">{group}</h2>
         <ul className="divide-y divide-line">
-          {([[CalendarDays, 'История по дням', '/calendar'], [BookHeart, 'Подробные записи', '/journal'], [PersonStanding, 'Карта тела', '/body'], [ChartNoAxesColumn, 'Статистика приёма', '/stats'], [FileText, 'Отчёт врачу', '/report'], [Stethoscope, 'Вопросы врачу', '/ask'], [Search, 'Найти запись', '/search']] as const).map(([Icon, title, to]) => (
+          {l.map(([Icon, title, to]) => (
             <li key={to}><button type="button" onClick={() => go(to)} className="flex min-h-14 w-full items-center gap-3.5 text-left font-medium transition-colors active:bg-sunken"><Icon size={23} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden /><span className="flex-1">{title}</span><ChevronRight size={18} className="text-faint" aria-hidden /></button></li>
           ))}
         </ul>
-      </section>
+      </section>)}
     </>
   );
+}
+type Link = readonly [LucideIcon, string, string];
+/** Only what fits the person of this profile. */
+function links(s: Settings, today: string): [string, Link[]][] {
+  const months = s.personBirthDate ? ageInMonths(s.personBirthDate, today) : null, child = months !== null && months < 216;
+  return [
+    ['Врачу и на случай беды', [[IdCard, 'Медкарта', '/medcard'], [ShieldPlus, 'Экстренная карточка', '/emergency'], [FileText, 'Отчёт врачу', '/report'], [Stethoscope, 'Вопросы врачу', '/ask']]],
+    ...(child ? [['Ребёнок', [...(months < 60 ? [[Ruler, 'Графики роста', '/growth']] as Link[] : []), [Heart, 'Первые моменты', '/child']]] as [string, Link[]]] : []),
+    ['Обзор', [[CalendarRange, 'Итоги недели', '/week'], [Grid3x3, 'Год в точках', '/year'], [GitCompareArrows, 'Совпадения', '/matches'], [Images, 'Было и стало', '/compare'], [ChartNoAxesColumn, 'Статистика приёма', '/stats']]],
+    ['Записи', [[CalendarDays, 'История по дням', '/calendar'], [BookHeart, 'Подробные записи', '/journal'], [PersonStanding, 'Карта тела', '/body'], [Search, 'Найти запись', '/search']]],
+    ...(child ? [] : [['Отдых', [[Wind, 'Дыхание', '/breathe']]] as [string, Link[]]]),
+  ];
 }
 
 function Lead({ k, sums, today }: { k: TrackerKind; sums: Summaries; today: string }) {
@@ -51,7 +68,7 @@ function Lead({ k, sums, today }: { k: TrackerKind; sums: Summaries; today: stri
   if (!list) return <div className="h-[300px]" aria-busy="true" />;
   return (
     <Lift className="pb-2">
-      <div className="mb-3 flex items-start justify-between gap-3"><button type="button" onClick={() => go(`/health/${k}`)} className="min-w-0 text-left"><span className="block text-sm text-soft">{tracker(k).title}, {whenText(x?.when, today)}</span><span className="block text-2xl leading-tight font-semibold">{x?.value}</span></button><Button small variant="secondary" onClick={() => openEntry(k)}>Записать</Button></div>
+      <div className="mb-3 flex items-start justify-between gap-3"><button type="button" onClick={() => go(`/health/${k}`)} className="min-w-0 text-left"><span className="block text-sm text-soft">{tracker(k).title}, {whenText(x?.when, today)}</span><span className="block text-2xl leading-tight font-semibold first-letter:uppercase">{x?.value}</span></button><Button small variant="secondary" onClick={() => openEntry(k)}>Записать</Button></div>
       <DayChart kind={k} days={byDay(k, list, from, today)} today={today} />
       {!list.length && <p className="pb-2 text-sm text-soft">За последние семь дней записей нет.</p>}
     </Lift>
@@ -62,7 +79,7 @@ function TrackerLine({ k, sums, today }: { k: TrackerKind; sums: Summaries; toda
   return (
     <li><button type="button" onClick={() => go(`/health/${k}`)} className="flex min-h-16 w-full items-center gap-3.5 py-2 text-left transition-colors active:bg-sunken">
       <Icon size={23} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden /><span className="flex-1 font-medium">{tracker(k).title}</span>
-      <span className="max-w-[52%] text-right">{x?.value ? <><span className="nums block font-semibold">{x.value}</span><span className="block text-sm text-soft">{whenText(x.when, today)}</span></> : <span className="text-sm text-soft">записей нет</span>}</span><ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
+      <span className="max-w-[52%] text-right">{x?.value ? <><span className="nums block font-semibold first-letter:uppercase">{x.value}</span><span className="block text-sm text-soft">{whenText(x.when, today)}</span></> : <span className="text-sm text-soft">записей нет</span>}</span><ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
     </button></li>
   );
 }
@@ -94,7 +111,8 @@ export function AddTracker() {
     <Page title="Показатели" fallback="/health" help="trackers">
       <p className="mb-3 text-soft">Отмеченные стоят на экране «Сегодня», не больше четырёх. Остальные всегда можно записать через «+».</p>
       <TrackerPicker s={s} value={chosen(s)} onChange={(trackers) => void patchSettings({ trackers }).catch(fail)} />
-      <button type="button" onClick={() => openEntry('prn')} className="flex min-h-16 w-full items-center gap-3.5 border-t border-line text-left"><Pill size={24} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden /><span className="flex-1"><span className="block font-semibold">Приём по необходимости</span><span className="block text-sm text-soft">Например, от боли. С временем прошлого раза</span></span><ChevronRight size={18} className="text-faint" aria-hidden /></button>
+      <button type="button" onClick={() => go('/health/own')} className="flex min-h-16 w-full items-center gap-3.5 border-t border-line py-2 text-left"><SquarePen size={24} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden /><span className="flex-1"><span className="block font-semibold">Свои показатели и привычки</span><span className="block text-sm text-soft">Придумайте название, единицу и напоминание</span></span><ChevronRight size={18} className="text-faint" aria-hidden /></button>
+      <button type="button" onClick={() => openEntry('prn')} className="flex min-h-16 w-full items-center gap-3.5 border-t border-line py-2 text-left"><Pill size={24} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden /><span className="flex-1"><span className="block font-semibold">Приём по необходимости</span><span className="block text-sm text-soft">Например, от боли. С временем прошлого раза</span></span><ChevronRight size={18} className="text-faint" aria-hidden /></button>
     </Page>
   );
 }
@@ -113,7 +131,7 @@ export function TrackerScreen({ kind }: { kind: string }) {
   if (!s || !list || any === undefined) return <Wait />;
   const t = tracker(kind), days = byDay(kind, list, from, today), full = days.flatMap((d) => (d.v === null ? [] : [d.v]));
   const mean = full.reduce((a, b) => a + b, 0) / full.length;
-  const word = kind === 'feel' ? '' : kind === 'weight' || kind === 'height' ? 'change' : 'mean';
+  const word = kind === 'feel' || kind === 'cycle' || kind === 'body' || (ok && tracker(kind).own?.type === 'yes') ? '' : kind === 'weight' || kind === 'height' || kind === 'head' ? 'change' : 'mean';
   const oldest = [...list].reverse().find((r) => r.value !== undefined), newest = list.find((r) => r.value !== undefined);
   const groups = new Map<string, Reading[]>();
   for (const r of list.slice(0, limit)) groups.set(r.date, [...(groups.get(r.date) ?? []), r]);
@@ -122,16 +140,37 @@ export function TrackerScreen({ kind }: { kind: string }) {
       <Segmented<Span> label="Период" value={span} onChange={setSpan} options={[{ value: '7', label: 'Неделя' }, { value: '30', label: 'Месяц' }, { value: '90', label: '3 месяца' }]} />
       {full.length > 0 ? <div className="mt-5">
         <p className="mb-2 text-soft">{word === 'mean' ? <>В среднем за день с записями: <span className="nums font-semibold text-ink">{t.day === 'count' ? `${mean.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}` : fmtValue(kind, mean)}</span></> : word === 'change' && newest && oldest && newest !== oldest ? <>Сейчас <span className="nums font-semibold text-ink">{newest.text}</span>, в начале периода <span className="nums">{oldest.text}</span></> : `Дней с записями: ${full.length}`}</p>
-        <DayChart key={`${kind}${span}`} kind={kind} days={days} today={today} />
+        {/* A bar of «one» says nothing; the list and the year in dots do. */}
+        {kind !== 'cycle' && t.own?.type !== 'yes' && <DayChart key={`${kind}${span}`} kind={kind} days={days} today={today} />}
       </div> : <Empty icon={trackerIcon(kind)} title={any ? 'За это время записей нет' : 'Записей пока нет'} text={any ? 'Выберите период побольше.' : `${t.hint}. Первая запись займёт несколько секунд.`} />}
       <Button className="mt-4 w-full" icon={Plus} onClick={() => openEntry(kind)}>Записать</Button>
+      <Extras kind={kind} s={s} today={today} />
       {[...groups].map(([date, l]) => (
         <section key={date} className="mt-6"><h2 className="border-b border-line pb-2 font-semibold">{relativeDay(date, today)}</h2><ul className="divide-y divide-line">{l.map((r) => <ReadingRow key={r.id} r={r} />)}</ul></section>
       ))}
       {list.length > limit && <Button variant="outline" className="mt-4 w-full" onClick={() => setLimit(limit + 50)}>Показать ещё</Button>}
       {kind === 'water' && <WaterSetup s={s} />}
-      <p className="mt-7 text-sm text-soft">{kind === 'temp' || kind === 'symptom' ? 'Дневник хранит записи, но не оценивает их. Если беспокоит состояние, обратитесь к врачу.' : 'График показывает только ваши записи. Дни без записей остаются пустыми.'}</p>
+      {['temp', 'symptom', 'bp', 'sugar', 'body'].includes(kind) && any > 0 && <AskDoctor about={t.title.toLowerCase()} className="mt-6 w-full" />}
+      <p className="mt-7 text-sm text-soft">{['temp', 'symptom', 'bp', 'sugar', 'body'].includes(kind) ? 'Дневник хранит записи, но не оценивает их. Если беспокоит состояние, обратитесь к врачу.' : 'График показывает только ваши записи. Дни без записей остаются пустыми.'}</p>
     </Page>
+  );
+}
+/** What only this kind of record can tell. */
+function Extras({ kind, s, today }: { kind: TrackerKind; s: Settings; today: string }) {
+  const own = s.own?.find((o) => o.id === kind);
+  const all = useLiveQuery(async () => (kind === 'cycle' || own?.habit ? db.records.where('[kind+at]').between([kind, ''], [kind, '\uffff']).toArray() : []), [kind, own?.habit]);
+  const line = (Icon: LucideIcon, text: string, to: string) => <button type="button" onClick={() => go(to)} className="mt-3 flex min-h-14 w-full items-center gap-3.5 border-y border-line text-left font-medium"><Icon size={22} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden /><span className="flex-1">{text}</span><ChevronRight size={18} className="text-faint" aria-hidden /></button>;
+  if (['weight', 'height', 'head'].includes(kind) && s.personBirthDate && ageInMonths(s.personBirthDate, today) < 60) return line(Ruler, 'Графики роста', '/growth');
+  if (kind === 'body') return line(Images, 'Было и стало', '/compare');
+  if (!all) return null;
+  if (own?.habit && all.length) { const h = habitDays(all, today); return <p className="mt-4 rounded-card bg-mist p-4 text-on-mist"><span className="block text-xl font-bold">{countOf(h.month, 'день', 'дня', 'дней')} за последние 30</span><span className="block">Всего {countOf(h.all, 'день', 'дня', 'дней')}. Пропуск ничего не обнуляет.</span></p>; }
+  if (kind !== 'cycle' || !all.length) return null;
+  const c = cycleInfo(all);
+  return (
+    <div className="mt-4 rounded-card bg-mist p-4 text-on-mist">
+      {c.next ? <><p className="text-xl font-bold">{c.next.to < today ? 'Ожидавшийся срок прошёл' : `Примерно ${fmtDay(c.next.from)} – ${fmtDay(c.next.to)}`}</p><p className="mt-1">{c.next.to < today ? 'Если это беспокоит, спросите врача.' : `Может начаться следующий цикл. Обычно у вас ${countOf(c.mean!, 'день', 'дня', 'дней')}.`}</p></> : <><p className="text-xl font-bold">Прогноза пока нет</p><p className="mt-1">Он появится после трёх записанных начал цикла.</p></>}
+      <p className="mt-2 text-sm">Это приблизительный расчёт по вашим записям. Для предохранения и планирования беременности он не подходит.</p>
+    </div>
   );
 }
 const ReadingRow = ({ r }: { r: Reading }) => (
@@ -162,7 +201,7 @@ export function RecordScreen({ id }: { id: string }) {
   if (r === null) return <Page title="Запись" fallback="/health"><Empty icon={Search} title="Запись не найдена" text="Возможно, она была удалена." /></Page>;
   const remove = async () => {
     if (!(await ask({ title: 'Удалить запись?', text: `${r.kind === 'prn' ? 'Приём' : tracker(r.kind).title}: ${recordText(r)}.`, confirm: 'Удалить', danger: true }))) return;
-    try { await db.records.delete(id); history.back(); toast('Запись удалена', { action: { label: 'Вернуть', run: () => void db.records.put(r).catch(fail) } }); } catch (e) { fail(e); }
+    try { const undo = await removeRecord(r); history.back(); toast('Запись удалена', { action: { label: 'Вернуть', run: () => void undo().catch(fail) } }); } catch (e) { fail(e); }
   };
   const bin = <IconButton icon={Trash2} label="Удалить запись" onClick={() => void remove()} />;
   if (r.kind === 'prn') return <Page title="По необходимости" fallback="/calendar" action={bin}><p className="text-2xl font-semibold">{r.name}</p><p className="mt-1">{r.dose}</p><p className="mt-1 text-soft">{relativeDay(r.date, toDateKey(new Date()))} в {fmtTime(r.at)}</p></Page>;

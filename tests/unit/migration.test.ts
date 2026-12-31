@@ -34,7 +34,7 @@ test('a database of 2.2.0 opens in 3.0 without losing or changing a record', asy
 
   const d = new CareDB('migrate-me');
   await d.open();
-  expect(d.verno).toBe(2);
+  expect(d.verno).toBe(3);
   for (const t of Object.keys(STORES_1)) {
     expect(await d.table(t).count(), t).toBe(before[t].length);
     if (t !== 'photos') expect(await d.table(t).toArray(), t).toEqual(before[t]);
@@ -43,5 +43,20 @@ test('a database of 2.2.0 opens in 3.0 without losing or changing a record', asy
   const data = { instructions: await d.instructions.toArray(), versions: await d.versions.toArray(), settings: DEFAULT_SETTINGS };
   const day = buildDay('2026-06-02', data, await d.logs.where('date').equals('2026-06-02').toArray(), new Date(2026, 5, 3));
   expect(day.map((x) => x.state)).toEqual(['done', 'unmarked']);
+  d.close();
+});
+test('a database of 3.0 keeps its quick records and photos in 3.1', async () => {
+  const old = new Dexie('migrate-3');
+  old.version(1).stores(STORES_1);
+  old.version(2).stores({ records: 'id, date, [kind+at]', prn: 'id', reviews: 'id' });
+  const record = { id: 'r1', kind: 'temp', value: 36.6, at, date: '2026-06-01', createdAt: at, updatedAt: at };
+  await old.table('records').add(record);
+  await old.table('reviews').add({ id: 'shield', stars: 4 });
+  old.close();
+  const d = new CareDB('migrate-3');
+  await d.open();
+  expect(await d.records.toArray()).toEqual([record]);
+  expect(await d.reviews.count()).toBe(1);
+  expect(await d.cards.count()).toBe(0);
   d.close();
 });

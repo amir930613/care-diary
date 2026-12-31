@@ -48,7 +48,7 @@ export function YearScreen() {
       </div>
       <div className="mt-1 flex items-center justify-between text-sm text-soft"><span>{kind === 'feel' ? WELLBEING[0] : 'меньше'}</span><span aria-hidden className="flex items-center gap-2">{LEVELS.map((c) => <span key={c} className="size-3.5 rounded-full" style={{ background: c }} />)}</span><span>{kind === 'feel' ? WELLBEING[4] : 'больше'}</span></div>
       <div aria-live="polite" className="mt-4 min-h-[72px] border-y border-line">{pick ? <button type="button" onClick={() => go(`/day/${pick}`)} className="flex min-h-[72px] w-full items-center gap-3 text-left"><span className="flex-1"><span className="block text-soft">{fmtDate(pick)}</span><span className="block text-lg font-semibold">{sel?.v == null ? 'Записей нет' : fmtValue(kind, sel.v)}</span></span><span className="font-semibold text-green">Открыть день</span><ChevronRight size={18} className="text-faint" aria-hidden /></button> : <p className="flex min-h-[72px] items-center text-soft">{full.length ? `Дней с записями: ${full.length}. Коснитесь точки, чтобы прочитать день.` : 'За этот год записей нет.'}</p>}</div>
-      <p className="mt-4 text-sm text-soft">{kind === 'feel' ? 'Чем темнее точка, тем лучше вы оценили день.' : 'Чем темнее точка, тем больше значение за день среди ваших же записей. Это не оценка.'} Маленькая точка значит, что записей не было.</p>
+      <p className="mt-4 text-sm text-soft">{kind === 'feel' ? 'Чем ярче цвет, тем лучше вы оценили день.' : 'Чем ярче цвет, тем больше значение за день среди ваших же записей. Это не оценка.'} Маленькая точка значит, что записей не было.</p>
     </Page>
   );
 }

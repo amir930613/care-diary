@@ -3,7 +3,7 @@ import { onboard, open } from './helpers';
 
 test.setTimeout(60_000);
 test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e; }); });
-const ROUTES = ['today', 'health', 'health/add', 'health/temp', 'health/water', 'health/sleep', 'calendar', 'journal', 'journal/new', 'report', 'ask', 'search', 'stats', 'body', 'products', 'catalog', 'inventory', 'shopping', 'product/shield', 'product/shield/edit', 'product/nigari', 'instruction/ANY', 'edit/ANY', 'plan', 'prep', 'profiles', 'profile', 'settings', 'reminders', 'check', 'backup', 'install', 'about', 'help', 'help/missed', 'request', 'request?topic=app', 'danger'];
+const ROUTES = ['medcard', 'cards/visit', 'cards/vaccine/new', 'cards/lab/new', 'card/c1', 'card/c1/edit', 'emergency', 'emergency/edit', 'lock', 'year', 'week', 'matches', 'compare', 'breathe', 'breathe?night', 'night', 'lessons', 'lesson/plan', 'lesson/baby', 'share', 'accept', 'health/own', 'health/own/new', 'health/own-walk', 'health/bp', 'health/cycle', 'today', 'health', 'health/add', 'health/temp', 'health/water', 'health/sleep', 'calendar', 'journal', 'journal/new', 'report', 'ask', 'search', 'stats', 'body', 'products', 'catalog', 'inventory', 'shopping', 'product/shield', 'product/shield/edit', 'product/nigari', 'instruction/ANY', 'edit/ANY', 'plan', 'prep', 'profiles', 'profile', 'settings', 'reminders', 'check', 'backup', 'install', 'about', 'help', 'help/missed', 'request', 'request?topic=app', 'danger'];
 
 /** Measures what a person would trip over: overflow, small text, small targets, nameless buttons, weak contrast. */
 const measure = (page: Page) => page.evaluate(() => {
@@ -57,8 +57,10 @@ const seed = async (page: Page) => {
   await page.evaluate(() => new Promise<void>((done, fail) => {
     const o = indexedDB.open('care-diary'); o.onerror = fail;
     o.onsuccess = () => {
-      const t = o.result.transaction('records', 'readwrite'), s = t.objectStore('records');
-      for (let i = 0; i < 6; i++) { const d = new Date(Date.now() - i * 864e5 - 6e4), at = d.toISOString(), date = d.toLocaleDateString('sv'); for (const [kind, value] of [['temp', 36.6 + i / 10], ['feel', 1 + (i % 5)], ['water', 250]] as const) s.put({ id: `${kind}${i}`, kind, value, at, date, createdAt: at, updatedAt: at }); }
+      const t = o.result.transaction(['records', 'cards', 'settings'], 'readwrite'), s = t.objectStore('records');
+      t.objectStore('cards').put({ id: 'c1', kind: 'visit', title: 'Терапевт', date: new Date(Date.now() + 864e5).toLocaleDateString('sv'), time: '10:30', planned: true, remind: 1, questions: 'Можно ли продолжать?', createdAt: '', updatedAt: '' });
+      const conf = t.objectStore('settings'), q = conf.get('main'); q.onsuccess = () => conf.put({ ...q.result, own: [{ id: 'own-walk', title: 'Прогулка перед сном', type: 'yes', habit: true }], emergency: { blood: 'A(II) Rh+', contacts: [{ name: 'Олег', phone: '+7 900 000-00-00' }] } });
+      for (let i = 0; i < 6; i++) { const d = new Date(Date.now() - i * 864e5 - 6e4), at = d.toISOString(), date = d.toLocaleDateString('sv'); for (const [kind, value] of [['temp', 36.6 + i / 10], ['feel', 1 + (i % 5)], ['water', 250], ['bp', 120], ['own-walk', 1], ['cycle', 1]] as const) s.put({ id: `${kind}${i}`, kind, value, ...(kind === 'bp' ? { low: 80 } : kind === 'own-walk' ? { mode: 'yes', name: 'Прогулка перед сном' } : {}), at, date, createdAt: at, updatedAt: at }); }
       t.oncomplete = () => { o.result.close(); done(); }; t.onerror = fail;
     };
   }));

@@ -1,5 +1,5 @@
 import { HeartPulse, Leaf, Menu, Plus, SunMedium, TriangleAlert } from 'lucide-react';
-import { Component, Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { CATALOG_VERSION, ensureCatalogue } from './lib/builtin';
 import { isDateKey } from './lib/format';
 import { go, match, query, useRoute } from './lib/router';
@@ -16,6 +16,7 @@ import { ProfileEdit, Profiles, ProfileSetup } from './screens/Profile';
 import { Catalog, ProductEdit, Products, ProductScreen } from './screens/Products';
 import { ReportScreen } from './screens/Report';
 import { About, Backup, ImportScreen, Install, Reminders, SettingsScreen } from './screens/Settings';
+import { SimpleToday } from './screens/Simple';
 import { Today } from './screens/Today';
 import { Verify } from './screens/Verify';
 import { FeedbackProvider } from './ui/feedback';
@@ -23,6 +24,8 @@ import { openEntry } from './ui/entry-store';
 import { EntryHost } from './ui/EntryHost';
 import { ActHost, ReminderHost, TimerHost, UpdateHost } from './ui/Hosts';
 import { useSettings } from './ui/hooks';
+import { useLocked } from './lib/lock';
+import { Cover, LockScreen } from './ui/Lock';
 import { Button, cx, Empty } from './ui/kit';
 
 // Screens with charts are loaded on demand; the service worker keeps them available offline.
@@ -39,20 +42,30 @@ const AskScreen = lazy(() => help().then((m) => ({ default: m.AskScreen })));
 const RequestScreen = lazy(() => help().then((m) => ({ default: m.Request })));
 const CheckScreen = lazy(() => import('./screens/Check').then((m) => ({ default: m.CheckScreen })));
 const Guide = lazy(() => import('./guide/Guide').then((m) => ({ default: m.Guide })));
+/** A screen of its own chunk, by the name it is exported under. */
+const part = <K extends string>(load: () => Promise<Record<K, ComponentType<any>>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] }))); // eslint-disable-line @typescript-eslint/no-explicit-any
+const cards = () => import('./screens/Cards'), insights = () => import('./screens/Insights'), own = () => import('./screens/Own'), sos = () => import('./screens/Emergency'), handoff = () => import('./screens/Handoff'), lessons = () => import('./screens/Lessons');
+const MedCard = part(cards, 'MedCard'), Moments = part(cards, 'Moments'), CardList = part(cards, 'CardList'), CardScreen = part(cards, 'CardScreen'), CardEdit = part(cards, 'CardEdit');
+const YearScreen = part(insights, 'YearScreen'), WeekScreen = part(insights, 'WeekScreen'), MatchesScreen = part(insights, 'MatchesScreen');
+const OwnList = part(own, 'OwnList'), OwnEdit = part(own, 'OwnEdit'), EmergencyScreen = part(sos, 'EmergencyScreen'), EmergencyEdit = part(sos, 'EmergencyEdit');
+const ShareScreen = part(handoff, 'ShareScreen'), AcceptScreen = part(handoff, 'AcceptScreen'), LessonList = part(lessons, 'LessonList'), LessonScreen = part(lessons, 'LessonScreen');
+const Growth = part(() => import('./screens/Growth'), 'Growth'), CompareScreen = part(() => import('./screens/Compare'), 'CompareScreen'), LockSettings = part(() => import('./screens/LockSettings'), 'LockSettings');
+const Breathe = part(() => import('./screens/Breathe'), 'Breathe'), Night = part(() => import('./screens/Night'), 'Night');
 const JournalCharts = lazy(() => journal().then((m) => ({ default: m.JournalCharts })));
 
 const TABS = [
   { path: '/today', label: 'Сегодня', icon: SunMedium, owns: ['today', 'profiles'] },
-  { path: '/health', label: 'Здоровье', icon: HeartPulse, owns: ['health', 'record', 'search', 'calendar', 'day', 'stats', 'report', 'journal', 'body', 'ask'] },
-  { path: '/products', label: 'Средства', icon: Leaf, owns: ['products', 'catalog', 'product', 'instruction', 'inventory', 'shopping', 'prep', 'sources'] },
-  { path: '/settings', label: 'Ещё', icon: Menu, owns: ['settings', 'reminders', 'check', 'import', 'backup', 'install', 'about', 'help', 'request'] },
+  { path: '/health', label: 'Здоровье', icon: HeartPulse, owns: ['health', 'record', 'search', 'calendar', 'day', 'stats', 'report', 'journal', 'body', 'ask', 'medcard', 'child', 'cards', 'card', 'growth', 'year', 'week', 'matches', 'compare', 'breathe'] },
+  { path: '/products', label: 'Средства', icon: Leaf, owns: ['products', 'catalog', 'product', 'instruction', 'inventory', 'shopping', 'prep', 'sources', 'share'] },
+  { path: '/settings', label: 'Ещё', icon: Menu, owns: ['settings', 'reminders', 'check', 'import', 'backup', 'install', 'about', 'help', 'request', 'emergency', 'lock', 'accept', 'lesson', 'lessons'] },
 ];
 /** Forms take the whole screen, so the only way on is their own button. */
-const FOCUS = ['plan', 'add', 'edit', 'verify', 'profile'];
+const FOCUS = ['plan', 'add', 'edit', 'verify', 'profile', 'night', 'share', 'accept', 'lesson', 'breathe'];
+const isForm = (path: string): boolean => FOCUS.includes(path.split(/[/?]/)[1] ?? '') || /^\/(cards\/\w+\/new|card\/[^/]+\/edit|emergency\/edit|health\/own\/.+)/.test(path);
 
 type Params = Record<string, string>;
 const ROUTES: [string, (p: Params, path: string) => ReactNode][] = [
-  ['/today', () => <Today />], ['/products', () => <Products />], ['/health', () => <Health />], ['/health/add', () => <AddTracker />], ['/health/:kind', (p) => <TrackerScreen key={p.kind} kind={p.kind ?? ''} />], ['/record/:id', (p) => <RecordScreen id={p.id ?? ''} />], ['/search', () => <SearchScreen />],
+  ['/today', () => <Today />], ['/products', () => <Products />], ['/health', () => <Health />], ['/health/add', () => <AddTracker />], ['/health/own', () => <OwnList />], ['/health/own/:id', (p) => <OwnEdit id={p.id ?? ''} />], ['/health/:kind', (p) => <TrackerScreen key={p.kind} kind={p.kind ?? ''} />], ['/record/:id', (p) => <RecordScreen id={p.id ?? ''} />], ['/search', () => <SearchScreen />],
   ['/catalog', () => <Catalog />], ['/shopping', () => <Shopping />], ['/calendar', () => <CalendarScreen />], ['/journal', () => <Journal />], ['/settings', () => <SettingsScreen />],
   ['/product/:id', (p) => <ProductScreen id={p.id ?? ''} />], ['/product/:id/edit', (p) => <ProductEdit id={p.id ?? ''} />],
   ['/instruction/:id', (p) => <InstructionScreen id={p.id ?? ''} />], ['/verify/:id', (p) => <Verify id={p.id ?? ''} />], ['/sources', () => <Sources />],
@@ -62,8 +75,18 @@ const ROUTES: [string, (p: Params, path: string) => ReactNode][] = [
   ['/plan', () => <Plan />], ['/add/:id', (p) => <DoseScreen productId={p.id ?? ''} />], ['/edit/:id', (p) => <DoseScreen entryId={p.id ?? ''} />], ['/profiles', () => <Profiles />], ['/profile', () => <ProfileEdit />],
   ['/reminders', () => <Reminders />], ['/import', () => <ImportScreen />], ['/backup', () => <Backup />], ['/install', () => <Install />], ['/about', () => <About />],
   ['/help', () => <Help />], ['/help/:id', (p) => <HelpAnswer id={p.id ?? ''} />], ['/request', (_, path) => <RequestScreen topic={query(path).get('topic')} />], ['/ask', () => <AskScreen />], ['/check', () => <CheckScreen />],
+  ['/medcard', () => <MedCard />], ['/child', () => <Moments />], ['/cards/:kind', (p) => <CardList kind={p.kind ?? ''} />], ['/cards/:kind/new', (p) => <CardEdit kind={p.kind ?? ''} />], ['/card/:id', (p) => <CardScreen id={p.id ?? ''} />], ['/card/:id/edit', (p, path) => <CardEdit id={p.id ?? ''} done={query(path).get('done') === '1'} />],
+  ['/emergency', () => <EmergencyScreen />], ['/emergency/edit', () => <EmergencyEdit />], ['/growth', () => <Growth />], ['/year', () => <YearScreen />], ['/week', () => <WeekScreen />], ['/matches', () => <MatchesScreen />], ['/compare', () => <CompareScreen />],
+  ['/lock', () => <LockSettings />], ['/breathe', (_, path) => <Breathe night={query(path).has('night')} />], ['/night', () => <Night />], ['/share', () => <ShareScreen />], ['/accept', (_, path) => <AcceptScreen data={query(path).get('d')} />], ['/lessons', () => <LessonList />], ['/lesson/:id', (p) => <LessonScreen key={p.id} id={p.id ?? ''} />], ['/quick/:what', (p) => <Quick what={p.what ?? ''} />],
 ];
 const NotFound = () => <div className="pt-safe"><Empty icon={Leaf} title="Такого экрана нет" text="Ссылка устарела или набрана с ошибкой." action={<Button onClick={() => go('/today', true)}>На главную</Button>} /></div>;
+
+/** The three shortcuts on the icon. Anything else just opens the diary. */
+const QUICK: Record<string, 'temp' | 'feel'> = { temp: 'temp', feel: 'feel' };
+function Quick({ what }: { what: string }) {
+  useEffect(() => { go('/today', true); const k = QUICK[what]; if (k) openEntry(k); }, [what]);
+  return null;
+}
 
 function render(path: string): ReactNode {
   for (const [pattern, view] of ROUTES) { const p = match(pattern, path); if (p) return view(p, path); }
@@ -107,22 +130,26 @@ function Shell() {
   }, []);
   const outdated = settings !== undefined && settings.onboarded && settings.catalog !== CATALOG_VERSION;
   useEffect(() => { if (outdated) void ensureCatalogue().catch(() => undefined); }, [outdated]);
+  const locked = useLocked();
   if (storage === 'unavailable') return <main className="mx-auto grid min-h-dvh max-w-[480px] place-items-center p-6"><Empty icon={TriangleAlert} title="Хранилище недоступно" text="Браузер не разрешает сохранять данные. Выйдите из частного режима или разрешите хранение данных для этого сайта, затем откройте дневник снова." action={<Button onClick={() => window.location.reload()}>Проверить снова</Button>} /></main>;
   if (!settings || !storage) return <div className="min-h-dvh" aria-busy="true" />;
+  if (locked) return <><ReminderHost hidden /><LockScreen /><Cover /></>;
   if (!settings.onboarded || !settings.profileReady) return <ProfileSetup s={settings} />;
   // The film lies over the real screen it opens at the end.
   const film = route.split('?')[0] === '/guide', path = film ? (query(route).get('next') === '/plan' ? '/plan' : '/today') : route;
   const head = path.split(/[/?]/)[1] ?? '';
+  const simple = Boolean(settings.simple) && head === 'today';
   return (
     <>
+      <Cover />
       {film && <Suspense fallback={<div className="fixed inset-0 z-[80] bg-bg" aria-busy="true" />}><Guide onDone={() => go(path, true)} /></Suspense>}
       <ReminderHost /><ActHost /><EntryHost />
-      <main inert={film} className="mx-auto max-w-[640px] px-4 pb-[calc(116px+env(safe-area-inset-bottom))] sm:px-6">
-        <Screen path={path} />
+      <main inert={film} className={cx('mx-auto max-w-[640px] px-4 sm:px-6', simple || head === 'night' || (head === 'breathe') || head === 'lesson' ? 'pb-6' : 'pb-[calc(116px+env(safe-area-inset-bottom))]')}>
+        {simple ? <SimpleToday s={settings} /> : <Screen path={path} />}
       </main>
       <div inert={film} className="no-print fixed inset-x-0 bottom-0 z-30">
         <div className="mx-auto grid max-w-[640px] gap-2 px-3 pb-2"><UpdateHost /><TimerHost /></div>
-        {!FOCUS.includes(head) && <nav aria-label="Основные разделы" className="border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+        {!isForm(path) && !simple && <nav aria-label="Основные разделы" className="border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
           <ul className="mx-auto flex max-w-[640px] items-start px-1">
             {TABS.map((t, i) => (
               <Fragment key={t.path}>

@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { db, getSettings } from '../lib/db';
 import { fromDateKey, shiftDate, toDateKey } from '../lib/format';
+import { prefs } from '../lib/prefs';
+import { applyTheme } from '../lib/theme';
 import { stockState, type StockState, type Use } from '../lib/inventory';
 import { buildDay, type RegimenData, type Task } from '../lib/schedule';
 import { summary } from '../lib/trackers';
@@ -76,3 +78,14 @@ export function useStock(): StockInfo | undefined {
 export type Summaries = Partial<Record<TrackerKind, Awaited<ReturnType<typeof summary>>>>;
 export const useSummaries = (kinds: TrackerKind[], today: DateKey): Summaries | undefined =>
   useLiveQuery(async () => Object.fromEntries(await Promise.all(kinds.map(async (k) => [k, await summary(k, today)] as const))), [kinds.join(), today]);
+
+/** Warm and dim colours while a screen of the night is open. */
+export function useNightColours(on: boolean): void {
+  useLayoutEffect(() => {
+    if (!on) return;
+    const e = document.documentElement;
+    e.classList.add('dark', 'night');
+    if (__NATIVE__) void import('../lib/native').then((m) => m.paintBars(true));
+    return () => { e.classList.remove('night'); applyTheme(prefs.get('theme', 'system')); };
+  }, [on]);
+}
