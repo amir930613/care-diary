@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, ArrowRight, Check, Hand, Pause, Play, RotateCcw, ShieldAlert, Timer } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Hand, Pause, PencilLine, Play, RotateCcw, ShieldAlert, Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { db } from '../lib/db';
 import { toDateKey, uid } from '../lib/format';
@@ -41,7 +41,7 @@ export function HowProduct({ id }: { id: string }) {
 interface ViewProps { title: string; ids: string[]; dose?: string; route?: string; steps: HowStep[]; regions: string[]; kind: BodyKind; grown: boolean; drops: number; edit?: string; prepId?: string; warnings: string[]; about?: string }
 function View({ title, ids, dose, route, steps, regions, kind, grown, drops, edit, prepId, warnings, about }: ViewProps) {
   return (
-    <Page title={TITLE} fallback="/today">
+    <Page title={TITLE} fallback="/today" action={edit && <IconButton icon={PencilLine} label="Изменить дозу" onClick={() => go(edit)} />}>
       <div className="mb-3 flex items-center gap-3"><ProductThumbs ids={ids} plate className="h-12 w-11" /><div className="min-w-0"><h2 className="text-lg leading-snug font-bold break-words">{title}</h2>{dose && <p className="text-[15px] leading-snug text-soft">{dose}{route && `, ${route.toLowerCase()}`}</p>}</div></div>
       {steps.length ? <Player steps={steps} regions={regions} kind={kind} drops={drops} title={title} prepId={prepId} />
         : <Empty icon={Hand} title="Способ не указан" text={edit ? 'Выберите в записи, как принимать: в нос, под язык, внутрь или на кожу. Тогда здесь появится показ по шагам.' : 'На упаковке и у продавца не сказано, как принимать это средство. Спросите врача. Когда вы добавите средство в схему и выберете способ, здесь появится показ.'} action={edit && <Button variant="secondary" onClick={() => go(edit)}>Указать способ</Button>} />}

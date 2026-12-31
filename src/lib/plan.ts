@@ -21,10 +21,13 @@ export function fromBrochure(product: Product, plan: BrochurePlan, c: PlanChoice
     productIds: [product.id], identity: product.name, dose: (c.dose ?? plan.dose).trim(), route: plan.route,
     slots: PERIODS.filter((p) => chosen.includes(p)).map((period) => ({ id: period, period })), weekdays: [],
     startDate: c.start, ...(phases ? { phases, endDate: phases.at(-1)?.to } : {}), external: false, regions: [],
-    ...(plan.prep ? { preparation: { amounts: [{ productId: product.id, amount: plan.prep.amount }], waterVolume: plan.prep.water, temperature: plan.prep.temperature, steps: plan.prep.steps, administrationAmount: plan.prep.give } } : {}),
+    ...(plan.prep ? { preparation: { amounts: [{ productId: product.id, amount: plan.prep.amount }], waterVolume: plan.prep.water, temperature: plan.prep.temperature, steps: plan.prep.steps, administrationAmount: c.dose && c.dose.trim() !== plan.dose ? c.dose.trim() : plan.prep.give } } : {}),
     ageSuitability: '', clinician: '', confirmedAt: today, basis: 'brochure',
   };
 }
+
+/** The seller's line for a child's age, allowed by a named clinician. Both are written into the entry. */
+export const fromAllowed = (c: Confirmed, who: { clinician: string; date: DateKey }): Confirmed => ({ ...c, basis: 'clinician', clinician: who.clinician.trim(), confirmedAt: who.date, ageSuitability: `Врач разрешил для возраста на ${fmtShort(who.date)}`, comments: 'Доза предложена по брошюре продавца' });
 
 export interface DoctorEntry { productIds: string[]; dose: string; route: string; periods: Period[]; external: boolean; regions: string[] }
 /** One doctor, one date and one agreement for the whole list. Doses are only ever what the user typed. */

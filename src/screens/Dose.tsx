@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { setInstructionStatus } from '../lib/actions';
 import { db } from '../lib/db';
 import { toDateKey } from '../lib/format';
-import { needsDoctor } from '../lib/person';
+import { isChild, needsDoctor } from '../lib/person';
 import { acceptPlan, editEntry, fromDoctor, fromOwner } from '../lib/plan';
 import { back, go } from '../lib/router';
 import type { Instruction, Product, Settings } from '../lib/types';
@@ -13,7 +13,7 @@ import { useFeedback } from '../ui/feedback';
 import { useProducts, useRegimen } from '../ui/hooks';
 import { Button, Card, Empty, Page, Section } from '../ui/kit';
 import { ProductThumbs } from '../ui/photos';
-import { BrochureForDoctor } from './Plan';
+import { AgeLine, BrochureForDoctor } from './Plan';
 
 /** One screen for one product: /add/:product puts it into the schedule, /edit/:entry changes dose and time. */
 export function DoseScreen({ productId, entryId }: { productId?: string; entryId?: string }) {
@@ -60,6 +60,7 @@ function Form({ entry, cards, settings, all }: { entry?: Instruction; cards: Pro
       <div className="flex items-center gap-4 px-1 pb-5"><ProductThumbs ids={cards.map((p) => p.id)} className="h-24 w-[78px] shadow-card" /><h2 className="text-xl leading-tight font-semibold">{title}</h2></div>
       <Card><DoseFields value={dose} onChange={setDose} tried={tried} doctor={doctor} /></Card>
       {doctor && <Section title="Кто разрешил"><Card><WhoFields value={who} onChange={setWho} tried={tried} today={today} /></Card></Section>}
+      {doctor && settings.personBirthDate && isChild(settings.personBirthDate, today) && <AgeLine cards={cards} birth={settings.personBirthDate} today={today} />}
       {!entry && doctor && <BrochureForDoctor cards={cards} />}
       {entry && <Button variant="quiet" className="mt-3 w-full" icon={SlidersHorizontal} onClick={() => go(`/verify/${entry.id}`)}>Точное время, дни недели, приготовление</Button>}
     </Page>

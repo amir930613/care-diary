@@ -64,7 +64,7 @@ test('an adult gets an editable plan from the brochure', async ({ page }) => {
   for (const c of await page.getByRole('checkbox').all()) if (!/^SHIELD/.test(await c.evaluate((e) => (e.closest('label')?.innerText ?? '').trim()))) await c.uncheck();
   expect(await wide(page)).toBeLessThanOrEqual(0);
   await page.getByLabel('Первый день').fill(await page.evaluate(() => new Date().toLocaleDateString('sv')));
-  await shield.getByText('Подробнее и изменить').click();
+  await shield.getByText('Изменить дозу').click();
   await shield.getByRole('textbox', { name: 'Доза' }).fill('моя доза');
   await shield.getByRole('button', { name: 'Вечер', exact: true }).click();
   await page.getByRole('button', { name: 'Начать: 1 средство' }).click();
@@ -93,9 +93,10 @@ test('health conditions stop the automatic choice, pregnancy removes the plan', 
   await expect(page.getByText('готовая схема не предлагается')).toBeVisible();
 });
 
-test('a child\'s schedule is made step by step and holds only the doctor\'s doses', async ({ page }) => {
+test('a child\'s schedule can be typed step by step and then holds only those doses', async ({ page }) => {
   await page.goto('./');
   await fillProfile(page);
+  await page.getByRole('button', { name: 'Вписать все дозы самому' }).click();
   await expect(page.getByRole('heading', { name: 'Что разрешил врач?' })).toBeVisible();
   expect(await page.getByRole('checkbox', { checked: true }).count()).toBe(0);
   await row(page, 'OPTIK').getByRole('checkbox').check();
@@ -130,6 +131,38 @@ test('a child\'s schedule is made step by step and holds only the doctor\'s dose
   await expect(page.getByTestId('task').first()).toContainText('доза врача');
   await open(page, '/body');
   await expect(page.locator('[data-body=child]')).toBeVisible();
+});
+
+test('a child from one year gets the dose for the age, changes it and needs the doctor\'s word', async ({ page }) => {
+  await page.goto('./');
+  const birth = new Date(); birth.setFullYear(birth.getFullYear() - 5);
+  await fillProfile(page, { birth: birth.toLocaleDateString('sv') });
+  await expect(row(page, 'DOULA')).toContainText('2 капли');
+  expect(await page.getByRole('checkbox', { checked: true }).count()).toBe(0);
+  await row(page, 'DOULA').getByRole('checkbox').check();
+  await row(page, 'SHIELD').getByRole('checkbox').check();
+  await row(page, 'DOULA').getByText('Изменить дозу').click();
+  await row(page, 'DOULA').getByRole('textbox', { name: 'Доза' }).fill('1 капля');
+  await page.getByLabel('Первый день').fill(await page.evaluate(() => new Date().toLocaleDateString('sv')));
+  expect(await wide(page)).toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Начать: 2 средства' }).click();
+  await expect(page.getByText('Укажите имя врача или документ.')).toBeVisible();
+  await page.getByLabel('Имя врача или документ').fill('Тестовый врач');
+  await page.getByRole('checkbox', { name: /Врач знает возраст/ }).check();
+  await page.getByRole('button', { name: 'Начать: 2 средства' }).click();
+  await expect(page.getByTestId('task')).toHaveCount(3);
+  await expect(page.getByTestId('task').filter({ hasText: 'DOULA' }).first()).toContainText('1 капля');
+  await expect(page.getByTestId('task').filter({ hasText: 'SHIELD' }).first()).toContainText('100 мл готового напитка');
+});
+
+test('a baby under one year sees the line of the brochure, the dose stays empty', async ({ page }) => {
+  await page.goto('./');
+  await fillProfile(page, { birth: new Date(Date.now() - 210 * 864e5).toISOString().slice(0, 10) });
+  await expect(page.getByRole('heading', { name: 'Что разрешил врач?' })).toBeVisible();
+  await row(page, 'DOULA').getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Дальше' }).click();
+  await expect(page.getByText('6–12 месяцев: 1 капля под язык 2 раза в день').first()).toBeVisible();
+  await expect(page.getByLabel('Доза от врача')).toHaveValue('');
 });
 
 test('a dose is changed, paused and removed in a few taps', async ({ page }) => {

@@ -1,12 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Boxes, ChevronRight, FlaskConical, PencilLine, Pill, Play, Plus, ScrollText, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { childPlan } from '../lib/advice';
 import { db } from '../lib/db';
 import { daysBetween, fmtDate, fmtDay, fmtShort, fmtTime, shiftDate, toDateKey } from '../lib/format';
 import { stockIssues } from '../lib/inventory';
 import { basisLabel, CLARIFY, PERIOD_LABEL, sourceLabel, STATUS_LABEL, UNKNOWN } from '../lib/labels';
 import { TASK_STATE_LABEL } from '../lib/report';
-import { isChild, needsDoctor } from '../lib/person';
+import { ageInMonths, isChild, needsDoctor } from '../lib/person';
 import { go } from '../lib/router';
 import { courseEnd, onDate } from '../lib/schedule';
 import type { DateKey, Instruction, Product, Settings } from '../lib/types';
@@ -112,6 +113,7 @@ export function ProductScreen({ id }: { id: string }) {
   const active = reg.instructions.filter((i) => i.productIds.includes(id) && i.confirmed && (i.status === 'confirmed' || i.status === 'paused'));
   const main = photos[0], s = p.stock, st = stock.state.get(id), issues = stockIssues(p, today, st);
   const doctor = needsDoctor(reg.settings, today), child = !reg.settings.personBirthDate || isChild(reg.settings.personBirthDate, today);
+  const ready = Boolean(reg.settings.personBirthDate && childPlan(p, ageInMonths(reg.settings.personBirthDate, today)));
   return (
     <Page title="Средство" fallback="/products" help="product" action={<IconButton icon={PencilLine} label="Изменить карточку" onClick={() => go(`/product/${id}/edit`)} />}>
       <div className="rounded-card bg-surface p-4 shadow-card">
@@ -128,7 +130,7 @@ export function ProductScreen({ id }: { id: string }) {
       </div>
       {p.identity === 'unresolved' && <div className="mt-4"><Notice>Средство не опознано. Сверьте упаковку, затем исправьте название в карточке. До этого назначение нельзя подтвердить.</Notice></div>}
       <div className="mt-5 grid gap-2.5">
-        {!active.length && p.identity === 'known' && <Button icon={Plus} onClick={() => go(!doctor && p.brochure?.adultPlan ? '/plan' : `/add/${id}`)}>Добавить в схему</Button>}
+        {!active.length && p.identity === 'known' && <Button icon={Plus} onClick={() => go((doctor ? child && ready : p.brochure?.adultPlan) ? `/plan?pick=${id}` : `/add/${id}`)}>Добавить в схему</Button>}
         <Button variant="outline" icon={Play} onClick={() => go(active[0] ? `/how/${active[0].id}` : `/how/product/${id}`)}>Как принимать</Button>
       </div>
       {/* No shop in a child's profile, unless the doctor has already put the product into the schedule. */}

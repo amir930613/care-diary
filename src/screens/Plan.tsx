@@ -4,8 +4,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { activeProfile, db } from '../lib/db';
 import { countOf, isDateKey, shiftDate, toDateKey } from '../lib/format';
 import { PERIOD_LABEL, PERIODS, sourceLabel } from '../lib/labels';
-import { ageInYears, HEALTH_LABEL, isChild, needsDoctor } from '../lib/person';
-import { acceptPlan, fromBrochure, fromDoctor, hasStepDoses, planCautions, planPeriods, type PlanItem } from '../lib/plan';
+import { adviceRow, childPlan, doseChoices, READY_FROM_MONTHS } from '../lib/advice';
+import { ageInMonths, ageInYears, HEALTH_LABEL, isChild, needsDoctor } from '../lib/person';
+import { acceptPlan, fromAllowed, fromBrochure, fromDoctor, hasStepDoses, planCautions, planPeriods, type PlanItem } from '../lib/plan';
 import { prefs } from '../lib/prefs';
 import { back, go } from '../lib/router';
 import type { BrochurePlan, Instruction, Period, Product, Settings, SourceRecord } from '../lib/types';
@@ -15,17 +16,18 @@ import { useProducts, useRegimen } from '../ui/hooks';
 import { Button, Card, Chip, cx, Empty, Facts, Fold, List, Notice, Page, Row, Section, TextField } from '../ui/kit';
 import { ProductThumbs } from '../ui/photos';
 
-/** How the schedule is made: a seller's proposal for adults, a doctor's list for everyone else. */
-export function Plan() {
+/** How the schedule is made: ready doses from one year on, for a child with the doctor's word; a doctor's list for babies, pregnancy and breastfeeding. */
+export function Plan({ own, pick }: { /** Every dose is typed by hand. */ own?: boolean; /** Opened from the card of this product. */ pick?: string }) {
   const reg = useRegimen();
   const products = useProducts();
   const sources = useLiveQuery(() => db.sources.orderBy('order').toArray());
   if (!reg || !products || !sources) return <div aria-busy="true" className="min-h-dvh" />;
   const today = toDateKey(new Date());
-  const props = { settings: reg.settings, products, today, instructions: reg.instructions, sources };
-  return needsDoctor(reg.settings, today) ? <DoctorPlan {...props} /> : <AdultPlan {...props} />;
+  const child = !reg.settings.personBirthDate || isChild(reg.settings.personBirthDate, today), months = reg.settings.personBirthDate ? ageInMonths(reg.settings.personBirthDate, today) : 0;
+  const props = { pick, settings: reg.settings, products, today, instructions: reg.instructions, sources };
+  return needsDoctor(reg.settings, today) && (own || !child || months < READY_FROM_MONTHS) ? <DoctorPlan {...props} /> : <ReadyPlan {...props} child={child} months={months} />;
 }
-interface Props { settings: Settings; products: Product[]; today: string; instructions: Instruction[]; sources: SourceRecord[] }
+interface Props { pick?: string; settings: Settings; products: Product[]; today: string; instructions: Instruction[]; sources: SourceRecord[] }
 const busyIds = (list: Instruction[]) => new Set(list.filter((i) => i.status === 'confirmed' || i.status === 'paused').flatMap((i) => i.productIds));
 
 function Times({ value, onChange, error }: { value: Period[]; onChange: (v: Period[]) => void; error?: string }) {
@@ -37,26 +39,27 @@ const More = ({ title, children, open }: { title: string; children: ReactNode; o
 const daysText = (p: BrochurePlan): string => (p.phases ? [...p.phases].reduce<[number, number][]>((out, { days: [a, b] }) => { const l = out.at(-1); if (l && l[1] + 1 === a) l[1] = b; else out.push([a, b]); return out; }, []).map(([a, b]) => `${a}–${b}`).join(', ') : '');
 
 interface Choice { on: boolean; dose: string; periods: Period[] }
-function AdultPlan({ settings, products, today, instructions }: Props) {
+function ReadyPlan({ settings, products, today, instructions, pick, child, months }: Props & { child: boolean; months: number }) {
   const { toast, fail } = useFeedback();
   const health = settings.person?.health ?? [];
   const age = ageInYears(settings.personBirthDate ?? today, today);
   const taken = busyIds(instructions);
   const offers = products.flatMap((p) => {
-    const plan = p.brochure?.adultPlan;
-    if (!plan || taken.has(p.id)) return [];
-    const why = [...planCautions(plan, health), ...(plan.maxAge && age > plan.maxAge ? [`Эти дозы указаны для возраста до ${plan.maxAge} лет.`] : []), ...(p.brochure?.match === 'variant' ? ['В брошюре похожее средство с другим названием. Сверьте состав на упаковке.'] : [])];
+    const plan = child ? childPlan(p, months) : p.brochure?.adultPlan;
+    if (!plan || taken.has(p.id) || p.identity !== 'known') return [];
+    const why = [...(child ? p.brochure?.warnings ?? [] : []), ...planCautions(plan, health), ...(plan.maxAge && age > plan.maxAge ? [`Эти дозы указаны для возраста до ${plan.maxAge} лет.`] : []), ...(p.brochure?.match === 'variant' ? ['В брошюре похожее средство с другим названием. Сверьте состав на упаковке.'] : [])];
     return [{ p, plan, why }];
   });
   const [edits, setEdits] = useState<Record<string, Choice>>({});
   // Late in the day the first morning is already gone, so the plan starts tomorrow.
   const [start, setStart] = useState(() => (new Date().getHours() < 9 ? today : shiftDate(today, 1)));
+  const [who, setWho] = useState<Who>({ clinician: '', date: today, agreed: false });
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
-  const get = (o: (typeof offers)[number]): Choice => edits[o.p.id] ?? { on: !o.why.length && !health.length, dose: o.plan.dose, periods: planPeriods(o.plan) };
+  const get = (o: (typeof offers)[number]): Choice => edits[o.p.id] ?? { on: pick ? pick === o.p.id : !child && !o.why.length && !health.length, dose: o.plan.dose, periods: planPeriods(o.plan) };
   const set = (o: (typeof offers)[number], x: Partial<Choice>) => setEdits({ ...edits, [o.p.id]: { ...get(o), ...x } });
   const picked = offers.filter((o) => get(o).on);
-  const others = products.filter((p) => p.identity === 'known' && !p.brochure?.adultPlan && !taken.has(p.id));
+  const others = products.filter((p) => p.identity === 'known' && !offers.some((o) => o.p.id === p.id) && !taken.has(p.id));
 
   if (!offers.length && !others.length) return <Page title="Схема" fallback="/today"><Notice tone="mist" icon={ListChecks}>Все средства уже в схеме.</Notice></Page>;
   if (!offers.length && !taken.size) {
@@ -64,27 +67,28 @@ function AdultPlan({ settings, products, today, instructions }: Props) {
   }
   const accept = async () => {
     setTried(true);
-    if (!isDateKey(start) || picked.some((o) => !get(o).dose.trim() || !get(o).periods.length)) return;
+    if (!isDateKey(start) || picked.some((o) => !get(o).dose.trim() || !get(o).periods.length) || (child && whoMissing(who, today))) return;
     setBusy(true);
     try {
       const items: PlanItem[] = picked.map((o) => {
         const c = get(o), draft = instructions.find((i) => i.status === 'needs' && i.productIds.length === 1 && i.productIds[0] === o.p.id && i.section !== 'external');
-        return { instructionId: draft?.id, title: o.p.name, confirmed: fromBrochure(o.p, o.plan, { start, dose: hasStepDoses(o.plan) ? undefined : c.dose, periods: c.periods }, today) };
+        const confirmed = fromBrochure(o.p, o.plan, { start, dose: hasStepDoses(o.plan) ? undefined : c.dose, periods: c.periods }, today);
+        return { instructionId: draft?.id, title: o.p.name, confirmed: child ? fromAllowed(confirmed, who) : confirmed };
       });
       await acceptPlan(items);
       toast('Схема добавлена'); go('/today');
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
-  const invalid = !isDateKey(start) || picked.some((o) => !get(o).dose.trim() || !get(o).periods.length);
+  const invalid = !isDateKey(start) || picked.some((o) => !get(o).dose.trim() || !get(o).periods.length) || (child && whoMissing(who, today));
   return (
     <Page title={taken.size ? 'Добавить средство' : 'Схема'} fallback="/today" footer={offers.length > 0 && <>
-      {tried && invalid && <p role="alert" className="text-center text-sm text-red">Проверьте дату, дозы и время.</p>}
+      {tried && invalid && <p role="alert" className="text-center text-sm text-red">{child ? 'Проверьте дозы, время и кто разрешил.' : 'Проверьте дату, дозы и время.'}</p>}
       <Button icon={Check} disabled={!picked.length || busy} onClick={() => void accept()}>{picked.length ? `${taken.size ? 'Добавить' : 'Начать'}: ${countOf(picked.length, 'средство', 'средства', 'средств')}` : 'Выберите средства'}</Button>
     </>}>
       <FromDoctor />
       {offers.length > 0 && <>
-        <h2 className="px-1 text-xl leading-tight font-semibold">{taken.size ? 'Что ещё добавить?' : 'Схема на 60 дней'}</h2>
-        <p className="mt-1.5 mb-4 px-1 text-soft">Уберите галочку, если средство не нужно. Дни и время поставятся сами.</p>
+        <h2 className="px-1 text-xl leading-tight font-semibold">{taken.size ? 'Что ещё добавить?' : child ? 'Что разрешил врач?' : 'Схема на 60 дней'}</h2>
+        <p className="mt-1.5 mb-4 px-1 text-soft">{child ? 'Доза уже стоит по возрасту. Отметьте то, что разрешил врач. Если он назвал другую дозу, измените её.' : 'Доза уже стоит. Уберите галочку, если средство не нужно.'}</p>
         <Notice icon={ShieldAlert}>Это советы продавца из брошюры, а не назначение врача.</Notice>
         {health.length > 0 && <div className="mt-3"><Notice tone="red">В профиле отмечено: {health.map((h) => HEALTH_LABEL[h].toLowerCase()).join(', ')}. Поэтому ничего не выбрано заранее. Сначала покажите список врачу.</Notice></div>}
         <ul className="mt-4 divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">
@@ -95,27 +99,37 @@ function AdultPlan({ settings, products, today, instructions }: Props) {
               <li key={p.id} className="p-3 pr-4">
                 <label className="flex cursor-pointer items-center gap-3.5">
                   <ProductThumbs ids={[p.id]} className="h-16 w-[52px]" />
-                  <span className={cx('min-w-0 flex-1', !c.on && 'text-soft')}><span className="block leading-snug font-semibold">{p.name}</span><span className="block text-sm">{hasStepDoses(plan) ? plan.dose : c.dose}</span><span className="block text-sm text-soft">{PERIODS.filter((x) => c.periods.includes(x)).map((x) => PERIOD_LABEL[x].toLowerCase()).join(' и ')}{plan.phases && `, дни ${daysText(plan)}`}</span></span>
+                  <span className={cx('min-w-0 flex-1', !c.on && 'text-soft')}><span className="block leading-snug font-semibold">{p.name}</span><span className="block text-sm">{hasStepDoses(plan) ? plan.dose : c.dose}</span><span className="block text-sm text-soft">{PERIODS.filter((x) => c.periods.includes(x)).map((x) => PERIOD_LABEL[x].toLowerCase()).join(' и ')}{'line' in plan ? (plan.phases ? `, ${/1 раз в \d+ дн[а-я]+/.exec(String(plan.line))?.[0] ?? ''}` : '') : plan.phases && `, дни ${daysText(plan)}`}</span></span>
                   <input type="checkbox" checked={c.on} onChange={() => set(o, { on: !c.on })} className="size-6 shrink-0" />
                 </label>
                 {o.why.length > 0 && <p className="mt-2 text-sm text-clay">{o.why.join(' ')}</p>}
-                {c.on && <More title="Подробнее и изменить" open={bad}>
+                {c.on && <More title="Изменить дозу" open={bad}>
+                  {doseChoices(p, months).length > 0 && <div role="group" aria-label="Доза на выбор" className="flex flex-wrap gap-2">{doseChoices(p, months).map((d) => <Chip key={d} on={c.dose === d} onClick={() => set(o, { dose: d })}>{d}</Chip>)}</div>}
                   {plan.note && <p className="text-soft">{plan.note}</p>}
                   {hasStepDoses(plan) ? <Facts rows={plan.phases!.map((f) => [`Дни ${f.days[0]}–${f.days[1]}`, `${f.dose ?? plan.dose}, ${f.periods.map((x) => PERIOD_LABEL[x].toLowerCase()).join(' и ')}`])} />
                     : <TextField label="Доза" value={c.dose} onChange={(dose) => set(o, { dose })} error={tried && !c.dose.trim() ? 'Укажите дозу.' : undefined} />}
                   <Times value={c.periods} onChange={(periods) => set(o, { periods })} error={tried && !c.periods.length ? 'Выберите время.' : undefined} />
-                  <Facts rows={[['Способ', plan.route], ...(plan.prep ? [['Приготовление', `${plan.prep.amount}${plan.prep.water ? ` на ${plan.prep.water}` : ''}${plan.prep.temperature ? `, ${plan.prep.temperature}` : ''}\n${plan.prep.steps.join('. ')}`] as [string, string], ['Сколько принимать', plan.prep.give] as [string, string]] : [])]} />
+                  <Facts rows={[...('line' in plan ? [['В брошюре продавца', String(plan.line)] as [string, string]] : []), ['Способ', plan.route], ...(plan.prep ? [['Приготовление', `${plan.prep.amount}${plan.prep.water ? ` на ${plan.prep.water}` : ''}${plan.prep.temperature ? `, ${plan.prep.temperature}` : ''}\n${plan.prep.steps.join('. ')}`] as [string, string], ['Сколько принимать', plan.prep.give] as [string, string]] : [])]} />
                 </More>}
               </li>
             );
           })}
         </ul>
         <Card className="mt-3"><TextField label="Первый день" type="date" value={start} onChange={setStart} error={tried && !isDateKey(start) ? 'Укажите дату.' : undefined} /></Card>
+        {child && <Section title="Кто разрешил"><Card><WhoFields value={who} onChange={setWho} tried={tried} today={today} many /></Card></Section>}
         <p className="mt-3 px-1 text-sm text-soft">Пользу и безопасность средств приложение не проверяло. При плохом самочувствии прекратите приём и обратитесь к врачу.</p>
       </>}
-      {others.length > 0 && <Section title="В брошюре нет дозы для взрослых"><List>{others.map((p) => <Row key={p.id} title={p.name} sub="Внести дозу самому" to={`/add/${p.id}`} />)}</List></Section>}
+      {others.length > 0 && <Section title={child ? 'Продавец не указал дозу' : 'В брошюре нет дозы для взрослых'}><List>{others.map((p) => <Row key={p.id} title={p.name} sub={child ? 'Вписать дозу от врача' : 'Внести дозу самому'} to={`/add/${p.id}`} />)}</List></Section>}
+      {child && <Button variant="quiet" className="mt-4 w-full" onClick={() => go('/plan?own')}>Вписать все дозы самому</Button>}
     </Page>
   );
+}
+
+/** The seller's line for this age, for comparison with what the doctor says. */
+export function AgeLine({ cards, birth, today }: { cards: Product[]; birth?: string; today: string }) {
+  const lines = birth ? cards.flatMap((p) => { const r = adviceRow(p, ageInMonths(birth, today)); return r ? [`${cards.length > 1 ? `${p.name}. ` : ''}${r.label}: ${r.value}`] : []; }) : [];
+  if (!lines.length) return null;
+  return <div className="mt-3 rounded-card bg-surface p-4 shadow-card"><p className="text-sm text-soft">Для сравнения, в брошюре продавца</p>{lines.map((l) => <p key={l} className="mt-0.5 font-semibold">{l}</p>)}<p className="mt-1 text-sm text-clay">Это совет продавца. Дозу называет врач.</p></div>;
 }
 
 /** A sheet from the doctor goes before everything else: it answers all the questions of this screen at once. */
@@ -202,6 +216,7 @@ function DoctorPlan({ settings, products, today, instructions, sources }: Props)
       </> : item ? <div key={item.key}>
         <div className="mb-5 flex items-center gap-4 px-1"><ProductThumbs ids={item.productIds} className="h-24 w-[78px] shadow-card" /><div><p className="nums text-sm text-soft">Средство {step} из {picked.length}</p><h2 className="text-xl leading-tight font-semibold">{item.title}</h2></div></div>
         <Card><DoseFields value={dose(item)} onChange={(d) => setS({ ...s, doses: { ...s.doses, [item.key]: d } })} tried={tried} first={item.sources.flatMap((x) => x.regions)} skinOnly={item.external} doctor /></Card>
+        <AgeLine cards={products.filter((p) => item.productIds.includes(p.id))} birth={settings.personBirthDate} today={today} />
         <BrochureForDoctor cards={products.filter((p) => item.productIds.includes(p.id))} sources={item.sources} />
       </div> : <>
         <h2 className="px-1 pb-4 text-xl leading-tight font-semibold">Кто это разрешил?</h2>
