@@ -49,6 +49,7 @@ const MedCard = part(cards, 'MedCard'), Moments = part(cards, 'Moments'), CardLi
 const YearScreen = part(insights, 'YearScreen'), WeekScreen = part(insights, 'WeekScreen'), MatchesScreen = part(insights, 'MatchesScreen');
 const OwnList = part(own, 'OwnList'), OwnEdit = part(own, 'OwnEdit'), EmergencyScreen = part(sos, 'EmergencyScreen'), EmergencyEdit = part(sos, 'EmergencyEdit');
 const ShareScreen = part(handoff, 'ShareScreen'), AcceptScreen = part(handoff, 'AcceptScreen'), LessonList = part(lessons, 'LessonList'), LessonScreen = part(lessons, 'LessonScreen');
+const PhoneScreen = part(() => import('./screens/Phone'), 'PhoneScreen');
 const Growth = part(() => import('./screens/Growth'), 'Growth'), CompareScreen = part(() => import('./screens/Compare'), 'CompareScreen'), LockSettings = part(() => import('./screens/LockSettings'), 'LockSettings');
 const Breathe = part(() => import('./screens/Breathe'), 'Breathe'), Night = part(() => import('./screens/Night'), 'Night');
 const JournalCharts = lazy(() => journal().then((m) => ({ default: m.JournalCharts })));
@@ -57,7 +58,7 @@ const TABS = [
   { path: '/today', label: 'Сегодня', icon: SunMedium, owns: ['today', 'profiles'] },
   { path: '/health', label: 'Здоровье', icon: HeartPulse, owns: ['health', 'record', 'search', 'calendar', 'day', 'stats', 'report', 'journal', 'body', 'ask', 'medcard', 'child', 'cards', 'card', 'growth', 'year', 'week', 'matches', 'compare', 'breathe'] },
   { path: '/products', label: 'Средства', icon: Leaf, owns: ['products', 'catalog', 'product', 'instruction', 'inventory', 'shopping', 'prep', 'sources', 'share'] },
-  { path: '/settings', label: 'Ещё', icon: Menu, owns: ['settings', 'reminders', 'check', 'import', 'backup', 'install', 'about', 'help', 'request', 'emergency', 'lock', 'accept', 'lesson', 'lessons'] },
+  { path: '/settings', label: 'Ещё', icon: Menu, owns: ['settings', 'reminders', 'check', 'import', 'backup', 'install', 'about', 'help', 'request', 'emergency', 'lock', 'phone', 'accept', 'lesson', 'lessons'] },
 ];
 /** Forms take the whole screen, so the only way on is their own button. */
 const FOCUS = ['plan', 'add', 'edit', 'verify', 'profile', 'night', 'share', 'accept', 'lesson', 'breathe'];
@@ -77,7 +78,7 @@ const ROUTES: [string, (p: Params, path: string) => ReactNode][] = [
   ['/help', () => <Help />], ['/help/:id', (p) => <HelpAnswer id={p.id ?? ''} />], ['/request', (_, path) => <RequestScreen topic={query(path).get('topic')} />], ['/ask', () => <AskScreen />], ['/check', () => <CheckScreen />],
   ['/medcard', () => <MedCard />], ['/child', () => <Moments />], ['/cards/:kind', (p) => <CardList kind={p.kind ?? ''} />], ['/cards/:kind/new', (p) => <CardEdit kind={p.kind ?? ''} />], ['/card/:id', (p) => <CardScreen id={p.id ?? ''} />], ['/card/:id/edit', (p, path) => <CardEdit id={p.id ?? ''} done={query(path).get('done') === '1'} />],
   ['/emergency', () => <EmergencyScreen />], ['/emergency/edit', () => <EmergencyEdit />], ['/growth', () => <Growth />], ['/year', () => <YearScreen />], ['/week', () => <WeekScreen />], ['/matches', () => <MatchesScreen />], ['/compare', () => <CompareScreen />],
-  ['/lock', () => <LockSettings />], ['/breathe', (_, path) => <Breathe night={query(path).has('night')} />], ['/night', () => <Night />], ['/share', () => <ShareScreen />], ['/accept', (_, path) => <AcceptScreen data={query(path).get('d')} />], ['/lessons', () => <LessonList />], ['/lesson/:id', (p) => <LessonScreen key={p.id} id={p.id ?? ''} />], ['/quick/:what', (p) => <Quick what={p.what ?? ''} />],
+  ['/lock', () => <LockSettings />], ...(__NATIVE__ ? [['/phone', () => <PhoneScreen />] as [string, () => ReactNode]] : []), ['/breathe', (_, path) => <Breathe night={query(path).has('night')} />], ['/night', () => <Night />], ['/share', () => <ShareScreen />], ['/accept', (_, path) => <AcceptScreen data={query(path).get('d')} />], ['/lessons', () => <LessonList />], ['/lesson/:id', (p) => <LessonScreen key={p.id} id={p.id ?? ''} />], ['/quick/:what', (p) => <Quick what={p.what ?? ''} />],
 ];
 const NotFound = () => <div className="pt-safe"><Empty icon={Leaf} title="Такого экрана нет" text="Ссылка устарела или набрана с ошибкой." action={<Button onClick={() => go('/today', true)}>На главную</Button>} /></div>;
 

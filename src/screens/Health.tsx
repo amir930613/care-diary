@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookHeart, CalendarDays, CalendarRange, Check, ChartNoAxesColumn, ChevronRight, FileText, GitCompareArrows, Grid3x3, Heart, IdCard, Images, PersonStanding, Pill, Plus, Ruler, Search, ShieldPlus, SquarePen, Stethoscope, Trash2, Wind, type LucideIcon } from 'lucide-react';
+import { BookHeart, CalendarDays, CalendarRange, Check, ChartNoAxesColumn, ChevronRight, FileText, GitCompareArrows, Grid3x3, Heart, IdCard, Images, PersonStanding, Pill, Plus, Ruler, Search, ShieldPlus, SquarePen, Stethoscope, Trash2, Watch, Wind, type LucideIcon } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { db, patchSettings } from '../lib/db';
 import { countOf, daysBetween, fmtDay, fmtTime, relativeDay, shiftDate, toDateKey } from '../lib/format';
 import { removeRecord } from '../lib/cards';
 import { cycleInfo, habitDays } from '../lib/insights';
 import { ageInMonths } from '../lib/person';
+import { androidApp } from '../lib/phone-health';
 import { search } from '../lib/search';
 import { go } from '../lib/router';
 import { available, byDay, chosen, fmtValue, isTracker, MAX_ON_TODAY, readings, recordText, suggested, tracker, allTrackers, type Reading } from '../lib/trackers';
@@ -161,6 +162,7 @@ function Extras({ kind, s, today }: { kind: TrackerKind; s: Settings; today: str
   const all = useLiveQuery(async () => (kind === 'cycle' || own?.habit ? db.records.where('[kind+at]').between([kind, ''], [kind, '\uffff']).toArray() : []), [kind, own?.habit]);
   const line = (Icon: LucideIcon, text: string, to: string) => <button type="button" onClick={() => go(to)} className="mt-3 flex min-h-14 w-full items-center gap-3.5 border-y border-line text-left font-medium"><Icon size={22} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden /><span className="flex-1">{text}</span><ChevronRight size={18} className="text-faint" aria-hidden /></button>;
   if (['weight', 'height', 'head'].includes(kind) && s.personBirthDate && ageInMonths(s.personBirthDate, today) < 60) return line(Ruler, 'Графики роста', '/growth');
+  if (androidApp && ['steps', 'pulse', 'sleep'].includes(kind)) return line(Watch, 'Брать с телефона и часов', '/phone');
   if (kind === 'body') return line(Images, 'Было и стало', '/compare');
   if (!all) return null;
   if (own?.habit && all.length) { const h = habitDays(all, today); return <p className="mt-4 rounded-card bg-mist p-4 text-on-mist"><span className="block text-xl font-bold">{countOf(h.month, 'день', 'дня', 'дней')} за последние 30</span><span className="block">Всего {countOf(h.all, 'день', 'дня', 'дней')}. Пропуск ничего не обнуляет.</span></p>; }
@@ -173,8 +175,10 @@ function Extras({ kind, s, today }: { kind: TrackerKind; s: Settings; today: str
     </div>
   );
 }
+/** A sum of the phone has no time of its own. */
+const wholeDay = (r: Reading): boolean => r.record?.source === 'phone' && r.kind !== 'sleep';
 const ReadingRow = ({ r }: { r: Reading }) => (
-  <li><button type="button" onClick={() => go(r.to)} className="flex min-h-14 w-full items-center gap-4 py-2.5 text-left transition-colors active:bg-sunken"><span className="nums w-12 shrink-0 text-soft">{fmtTime(r.at)}</span><span className="min-w-0 flex-1"><span className="block font-medium first-letter:uppercase">{r.text}</span>{r.note && <span className="block text-sm break-words text-soft first-letter:uppercase">{r.note}</span>}</span><ChevronRight size={18} className="shrink-0 text-faint" aria-hidden /></button></li>
+  <li><button type="button" onClick={() => go(r.to)} className="flex min-h-14 w-full items-center gap-4 py-2.5 text-left transition-colors active:bg-sunken"><span className="nums w-12 shrink-0 text-soft">{wholeDay(r) ? 'день' : fmtTime(r.at)}</span><span className="min-w-0 flex-1"><span className="block font-medium first-letter:uppercase">{r.text}</span>{r.note && <span className="block text-sm break-words text-soft first-letter:uppercase">{r.note}</span>}</span><ChevronRight size={18} className="shrink-0 text-faint" aria-hidden /></button></li>
 );
 
 function WaterSetup({ s }: { s: Settings }) {

@@ -1,5 +1,5 @@
 import { db, type CareDB } from './db';
-import { countOf, dateRange, fmtNumber, fmtTime, shiftDate, toDateKey, uid } from './format';
+import { countOf, dateRange, fmtNumber, fmtTime, plural, shiftDate, toDateKey, uid } from './format';
 import { STOOL, WELLBEING } from './labels';
 import { ownTrackers } from './own';
 import { ageInMonths } from './person';
@@ -39,6 +39,8 @@ export const TRACKERS: (TrackerDef & { kind: BaseKind })[] = [
   { kind: 'body', title: 'Боль и кожа', ask: 'Что и где?', unit: 'из 10', hint: 'Место на теле и фото', chart: 'bars', day: 'count' },
   { kind: 'food', title: 'Питание', ask: 'Что ели?', unit: '', hint: 'Фото, заметка и реакция', chart: 'bars', day: 'count' },
   { kind: 'move', title: 'Движение', ask: 'Как двигались?', unit: 'мин', hint: 'Прогулка, зарядка и другое', chart: 'bars', day: 'sum', from: 12 },
+  { kind: 'steps', title: 'Шаги', ask: 'Сколько шагов?', unit: 'шагов', hint: 'Сами или с телефона и часов', chart: 'bars', day: 'sum', from: 36 },
+  { kind: 'pulse', title: 'Пульс', ask: 'Какой пульс?', unit: 'уд/мин', hint: 'Сами или с часов', chart: 'line', day: 'avg' },
   { kind: 'head', title: 'Окружность головы', ask: 'Какая окружность?', unit: 'см', hint: 'Для графиков роста', chart: 'line', day: 'avg', until: 61 },
   { kind: 'cycle', title: 'Цикл', ask: 'Когда начался цикл?', unit: '', hint: 'Начало, длительность и симптомы', chart: 'bars', day: 'count', from: 216, woman: true },
 ];
@@ -91,6 +93,7 @@ export function feedSeconds(r: Pick<TrackRecord, 'left' | 'right' | 'running'>, 
   return { left: (r.left ?? 0) + (r.running?.side === 'left' ? live : 0), right: (r.right ?? 0) + (r.running?.side === 'right' ? live : 0) };
 }
 
+const steps = (n: number): string => `${fmtNumber(n, 0)} ${plural(n, 'шаг', 'шага', 'шагов')}`;
 export function valueOf(r: TrackRecord): number | undefined {
   switch (r.kind) {
     case 'sleep': return r.end ? sleepMinutes(r) / 60 : undefined;
@@ -121,6 +124,8 @@ export function recordText(r: TrackRecord): string {
     case 'sugar': return `${fmtNumber(v ?? 0)} ммоль/л${r.before ? `, ${r.before}` : ''}`;
     case 'food': return r.name ?? 'еда';
     case 'move': return `${r.name ?? 'движение'}${r.minutes ? `, ${fmtMinutes(r.minutes)}` : ''}`;
+    case 'steps': return steps(v ?? 0);
+    case 'pulse': return `${fmtNumber(v ?? 0, 0)} уд/мин`;
     case 'head': return `${fmtNumber(v ?? 0)} см`;
     case 'body': return `${r.name ?? 'боль'}${r.region ? `, ${regionLabel(r.region).toLowerCase()}` : ''}${v === undefined ? '' : `, ${v} из 10`}`;
     case 'cycle': return `начало${r.days ? `, ${countOf(r.days, 'день', 'дня', 'дней')}` : ''}`;
@@ -148,6 +153,8 @@ export function recordDetails(r: TrackRecord): string {
     r.before && r.kind !== 'sugar' && `до этого: ${r.before}`,
     r.reaction && `реакция: ${r.reaction}`,
     r.tags?.length && r.tags.join(', ').toLowerCase(),
+    r.kind === 'pulse' && r.low !== undefined && r.high !== undefined && `за день от ${r.low} до ${r.high}`,
+    r.source === 'phone' && 'с телефона или часов',
     r.note,
   ].filter(Boolean).join('. ');
 }
@@ -214,6 +221,8 @@ export function fmtValue(kind: TrackerKind, v: number): string {
     case 'sugar': return `${fmtNumber(v)} ммоль/л`;
     case 'head': return `${fmtNumber(v)} см`;
     case 'move': return fmtMinutes(v);
+    case 'steps': return steps(Math.round(v));
+    case 'pulse': return `${fmtNumber(v, 0)} уд/мин`;
     case 'food': case 'body': case 'cycle': return countOf(v, 'запись', 'записи', 'записей');
     default: {
       const t = tracker(kind), o = t.own?.type;

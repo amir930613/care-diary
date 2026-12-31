@@ -230,7 +230,7 @@ export interface JournalEntry {
 }
 
 export type BaseKind = 'feel' | 'sleep' | 'water' | 'temp' | 'weight' | 'height' | 'symptom' | 'feeding' | 'diaper'
-  | 'bp' | 'sugar' | 'food' | 'move' | 'cycle' | 'head' | 'body';
+  | 'bp' | 'sugar' | 'food' | 'move' | 'cycle' | 'head' | 'body' | 'steps' | 'pulse';
 export type OwnKind = `own-${string}`;
 export type TrackerKind = BaseKind | OwnKind;
 
@@ -276,8 +276,9 @@ export interface TrackRecord {
   running?: { side: 'left' | 'right'; since: ISO };
   wet?: boolean;
   stool?: string;
-  /** Lower pressure and pulse. */
+  /** Lower pressure and pulse; for a day of pulse from the phone also the lowest and the highest one. */
   low?: number;
+  high?: number;
   pulse?: number;
   /** What happened after a new food. */
   reaction?: string;
@@ -291,6 +292,8 @@ export interface TrackRecord {
   /** Kept here, so the stock stays right after the item is removed from the list. */
   productId?: string;
   dose?: string;
+  /** Read from the phone or a watch. Corrected by hand = the person's own record. */
+  source?: 'phone';
   createdAt: ISO;
   updatedAt: ISO;
 }

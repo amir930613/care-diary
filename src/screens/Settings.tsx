@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarPlus, CircleHelp, CirclePlay, DatabaseBackup, MessageCircleHeart, MoonStar, GraduationCap, ScanLine, ShieldPlus, ShieldQuestion, Download, FileInput, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { BellRing, CalendarPlus, CircleHelp, CirclePlay, DatabaseBackup, MessageCircleHeart, MoonStar, GraduationCap, ScanLine, ShieldPlus, Watch, ShieldQuestion, Download, FileInput, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveFile } from '../lib/blobs';
 import { exportBackup, forgetLastExport, isEncrypted, parseJson, readBackup, restoreBackup, type BackupFile } from '../lib/backup';
@@ -8,6 +8,7 @@ import { countOf, daysBetween, fmtDateTime, isTimeKey, toDateKey } from '../lib/
 import { remindersIcs } from '../lib/ics';
 import { useLockConfig } from '../lib/lock';
 import { PERIOD_LABEL, PERIODS } from '../lib/labels';
+import { androidApp } from '../lib/phone-health';
 import { importRegimen, validateRegimen, type RegimenFile } from '../lib/regimen';
 import { chime, inQuiet, unlockAudio } from '../lib/reminders';
 import { go } from '../lib/router';
@@ -45,6 +46,7 @@ export function SettingsScreen() {
       </List>
       <List className="mt-3">
         <Row icon={BellRing} title="Время и напоминания" sub={`Утро ${s.periodTimes.morning}, обед ${s.periodTimes.afternoon}, вечер ${s.periodTimes.evening}`} to="/reminders" />
+        {androidApp && <Row icon={Watch} title="Виджет, шаги и часы" sub="Следующий приём на главном экране телефона" to="/phone" />}
         {!__NATIVE__ && <Row icon={Smartphone} title="Установить на телефон" sub={isStandalone() ? 'Уже установлено' : 'Чтобы открывать как обычное приложение'} to="/install" />}
         <Row icon={DatabaseBackup} title="Сохранить копию" sub={age === null ? <span className="text-clay">Копии ещё нет</span> : age === 0 ? 'Последняя: сегодня' : <span className={age > 14 ? 'text-clay' : ''}>Последняя: {countOf(age, 'день', 'дня', 'дней')} назад</span>} to="/backup" />
       </List>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in the test build: writes sample data into Health Connect, so that reading can be checked on an emulator. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.health.WRITE_STEPS" />
+    <uses-permission android:name="android.permission.health.WRITE_SLEEP" />
+    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
+    <application>
+        <receiver android:name=".HealthSample" android:exported="true" tools:ignore="ExportedReceiver" />
+    </application>
+</manifest>

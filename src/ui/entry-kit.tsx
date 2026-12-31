@@ -21,7 +21,7 @@ export function useSave({ record, onDone }: FormProps) {
   const save = async (r: NewRecord, photos: Blob[] = []) => {
     setBusy(true);
     try {
-      const saved = await saveRecord(record ? { ...record, ...r } : r);
+      const saved = await saveRecord(record ? { ...record, ...(record.source ? { source: undefined, low: undefined, high: undefined } : {}), ...r } : r);
       await addPhotos('record', saved.id, photos);
       navigator.vibrate?.(12);
       if (record) toast('Запись изменена');

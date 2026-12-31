@@ -125,6 +125,8 @@ let file; try { file = JSON.parse(saved); } catch { /* reported below */ }
 check(file?.profiles?.[0]?.data?.data?.photos?.length > 5, `the file is saved whole (${saved.length} bytes)`);
 sh('input keyevent BACK'); await sleep(2);
 check((await p.evaluate(() => location.hash)) === '#/today', 'the back button returns to «Сегодня»');
+// What the saved file holds; more is marked later.
+const name = await p.getByRole('img', { name: /^Выполнено/ }).getAttribute('aria-label');
 
 // Shortcuts of the icon, on an open and on a closed diary.
 check(['intake', 'temp', 'feel'].every((x) => sh(`dumpsys shortcut ${PKG}`).includes(`id=${x}`)), 'the icon has three shortcuts');
@@ -149,6 +151,51 @@ check(await p.getByRole('button', { name: 'Включить замок' }).isVis
 await p.evaluate(() => { location.hash = '/night'; }); await sleep(2); shot('8e-night');
 await p.evaluate(() => { location.hash = '/today'; }); await sleep(1);
 
+// Stage 3: the widget and the data of a watch.
+const tap = (re) => { sh('uiautomator dump /sdcard/ui.xml'); const x = sh('cat /sdcard/ui.xml'); const m = new RegExp(`<node[^>]*(?:text|content-desc)="(?:${re})"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, 'i').exec(x); if (!m) { console.log('  not on the screen:', re, [...x.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map((t) => t[1]).join(' | ').slice(0, 900)); return false; } sh(`input tap ${(+m[1] + +m[3]) / 2 | 0} ${(+m[2] + +m[4]) / 2 | 0}`); return true; };
+const onScreen = (re) => { sh('uiautomator dump /sdcard/ui.xml'); return new RegExp(re).test(sh('cat /sdcard/ui.xml')); };
+await p.evaluate(() => { location.hash = '/phone'; });
+await p.getByRole('button', { name: 'Добавить виджет' }).click(); await sleep(4); shot('11-pin');
+tap('Add to home screen|Add automatically|Add widget|Add'); await sleep(3);
+const widgets = () => (sh('dumpsys appwidget').match(/NextWidget/g) ?? []).length;
+sh('input keyevent HOME'); await sleep(3); shot('12-widget');
+check(widgets() > 0 && onScreen('Приём|DOULA|OPTIK|Откройте'), 'the widget stands on the home screen');
+start(); await sleep(2); p = await web();
+// An intake two minutes ago is due: its button has to work from a closed diary.
+await p.evaluate(() => { location.hash = '/reminders'; });
+await p.getByLabel('Вечер').fill(await p.evaluate(() => { const d = new Date(Date.now() - 120_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }));
+await sleep(5);
+const doneBefore = await p.evaluate(async () => { const n = (await indexedDB.databases()).map((x) => x.name).find((x) => x === 'care-diary'); const b = await new Promise((r) => { const q = indexedDB.open(n); q.onsuccess = () => r(q.result); }); const c = await new Promise((r) => { const q = b.transaction('logs').objectStore('logs').count(); q.onsuccess = () => r(q.result); }); b.close(); return c; });
+await stop(); shot('13-widget-due');
+check(onScreen('Пора, '), 'the widget says that it is time');
+check(tap('Готово: [^"]*'), 'the widget has the button'); await sleep(7); p = await web();
+await p.evaluate(() => { location.hash = '/today'; }); await sleep(1); shot('14-marked-from-widget');
+const doneAfter = await p.evaluate(async () => { const b = await new Promise((r) => { const q = indexedDB.open('care-diary'); q.onsuccess = () => r(q.result); }); const c = await new Promise((r) => { const q = b.transaction('logs').objectStore('logs').count(); q.onsuccess = () => r(q.result); }); b.close(); return c; });
+check(doneAfter > doneBefore, `the intake is marked from the widget (${doneBefore} → ${doneAfter})`);
+sh('input keyevent HOME'); await sleep(2); shot('15-widget-next');
+check(!onScreen('Пора, '), 'the widget goes on to the next intake');
+// A stranger without the key cannot mark anything.
+sh(`am start -W -a android.intent.action.VIEW -d dnevnik:widget/done/00/1 -n ${PKG}/.MainActivity`); await sleep(2); p = await web();
+check(await p.getByRole('navigation').isVisible(), 'a foreign link does nothing');
+for (const x of ['STEPS', 'SLEEP', 'HEART_RATE']) quiet(`pm grant ${PKG} android.permission.health.WRITE_${x}`);
+sh(`am broadcast -n ${PKG}/.HealthSample`); await sleep(4);
+console.log('  sample:', quiet('logcat -d -s HealthSample').trim().split('\n').slice(-4).join(' / '));
+await p.evaluate(() => { location.hash = '/phone'; }); await sleep(1); shot('16-phone');
+await p.getByRole('button', { name: 'Подключить' }).click(); await sleep(4); shot('17-health-ask');
+tap('Allow all'); await sleep(2); shot('18-health-allow'); if (!tap('Allow')) quiet('input keyevent BACK');
+await sleep(5); shot('19-health');
+for (const x of ['STEPS', 'SLEEP', 'HEART_RATE']) if (!new RegExp(`READ_${x}: granted=true`).test(sh(`dumpsys package ${PKG}`))) { console.log('  granted by hand:', x); quiet(`pm grant ${PKG} android.permission.health.READ_${x}`); }
+p = await web();
+if (await p.getByRole('button', { name: 'Подключить' }).count()) { await p.getByRole('button', { name: 'Подключить' }).click(); await sleep(4); }
+const got3 = await p.evaluate(async () => { const b = await new Promise((r) => { const q = indexedDB.open('care-diary'); q.onsuccess = () => r(q.result); }); const c = await new Promise((r) => { const q = b.transaction('records').objectStore('records').getAll(); q.onsuccess = () => r(q.result); }); b.close(); return c.filter((x) => x.source === 'phone').map((x) => [x.kind, x.value, x.low, x.high, x.end ? (Date.parse(x.end) - Date.parse(x.at)) / 3600e3 : null]); });
+console.log('  read from the phone:', JSON.stringify(got3));
+check(got3.some((x) => x[0] === 'steps' && x[1] === 4321), 'steps are read');
+check(got3.some((x) => x[0] === 'sleep' && x[4] === 7.5), 'sleep is read');
+check(got3.some((x) => x[0] === 'pulse' && x[2] === 60 && x[3] === 90), 'pulse is read');
+await sleep(1); shot('20-health-on');
+await p.evaluate(() => { location.hash = '/health'; }); await sleep(2); shot('21-health-list');
+await p.evaluate(() => { location.hash = '/today'; }); await sleep(1);
+
 const before = uniq().length;
 const crash = quiet('logcat -d -b crash');
 check(!crash.includes(PKG), `no crashes ${crash.includes(PKG) ? crash.slice(0, 1500) : ''}`);
@@ -164,7 +211,6 @@ p = await web();
 check(await p.getByRole('img', { name: /^Выполнено [1-9]/ }).isVisible(), 'the records stay after a restart');
 shot('9-after-restart');
 if (file) {
-  const name = await p.getByRole('img', { name: /^Выполнено/ }).getAttribute('aria-label');
   await device.close(); device = undefined;
   sh(`pm clear ${PKG}`); start(); await sleep(6);
   p = await web();

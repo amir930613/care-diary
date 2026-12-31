@@ -106,11 +106,13 @@ function WaterForm(p: FormProps) {
   );
 }
 
+type Simple = 'temp' | 'weight' | 'height' | 'head' | 'steps' | 'pulse';
 const PLACES = ['Подмышка', 'Лоб', 'Ухо', 'Рот', 'Другое'];
-const NUMBERS: Record<'temp' | 'weight' | 'height' | 'head', { min: number; max: number; step: number; start: number; digits: number }> = {
+const NUMBERS: Record<Simple, { min: number; max: number; step: number; start: number; digits: number }> = {
   temp: { min: 30, max: 45, step: 0.1, start: 36.6, digits: 1 }, weight: { min: 0.3, max: 400, step: 0.1, start: 60, digits: 2 }, height: { min: 20, max: 250, step: 0.5, start: 165, digits: 1 }, head: { min: 20, max: 70, step: 0.5, start: 45, digits: 1 },
+  steps: { min: 1, max: 200_000, step: 500, start: 5000, digits: 0 }, pulse: { min: 20, max: 300, step: 1, start: 70, digits: 0 },
 };
-function NumberForm(p: FormProps & { kind: 'temp' | 'weight' | 'height' | 'head' }) {
+function NumberForm(p: FormProps & { kind: Simple }) {
   const { save, busy } = useSave(p), when = useWhen(p.record), note = useNote(p.record);
   const o = NUMBERS[p.kind], t = tracker(p.kind);
   const last = useLiveQuery(async () => (await db.records.where('[kind+at]').between([p.kind, ''], [p.kind, '\uffff']).last())?.value ?? null, [p.kind]);
@@ -119,8 +121,8 @@ function NumberForm(p: FormProps & { kind: 'temp' | 'weight' | 'height' | 'head'
   const n = num(v), bad = n === undefined || n < o.min || n > o.max;
   const start = p.kind === 'temp' ? o.start : last ?? (p.kind === 'weight' ? p.s.person?.weightKg : undefined) ?? o.start;
   return (
-    <Form onSubmit={() => { if (!bad && when.ok) void save({ kind: p.kind, at: when.iso(), value: n, place, note: note.note }); }}>
-      <Amount label={t.title} unit={t.unit} value={v} onChange={setV} step={o.step} start={start} digits={o.digits} error={v && bad ? `Проверьте число: от ${fmtNumber(o.min)} до ${o.max} ${t.unit}.` : undefined} />
+    <Form onSubmit={() => { if (!bad && when.ok) void save({ kind: p.kind, at: when.iso(), value: o.digits ? n : Math.round(n), place, note: note.note }); }}>
+      <Amount label={t.title} unit={t.unit} value={v} onChange={setV} step={o.step} start={start} digits={o.digits} error={v && bad ? `Проверьте число: от ${fmtNumber(o.min)} до ${fmtNumber(o.max)} ${t.unit}.` : undefined} />
       {p.kind === 'temp' && <div><Label>Где измеряли? Можно не отмечать</Label><div className="flex flex-wrap gap-2">{PLACES.map((x) => <Chip key={x} on={place === x} onClick={() => setPlace(place === x ? undefined : x)}>{x}</Chip>)}</div></div>}
       {note.view}{when.view}
       <Save busy={busy} disabled={bad || !when.ok} />
@@ -254,7 +256,7 @@ export function EntryForm({ kind, ...p }: FormProps & { kind: TrackerKind }) {
     case 'symptom': return <SymptomForm {...p} />;
     case 'feeding': return <FeedingForm {...p} />;
     case 'diaper': return <DiaperForm {...p} />;
-    case 'temp': case 'weight': case 'height': case 'head': return <NumberForm {...p} kind={kind} />;
+    case 'temp': case 'weight': case 'height': case 'head': case 'steps': case 'pulse': return <NumberForm {...p} kind={kind} />;
     default: return <MoreForm {...p} kind={kind} />;
   }
 }

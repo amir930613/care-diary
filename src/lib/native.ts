@@ -9,10 +9,13 @@ import { activeProfile, db, getSettings } from './db';
 import { toDateKey } from './format';
 import { prefs } from './prefs';
 import { requestAct } from './act';
+import { lockOn } from './lock';
+import { mergeHealth, readLink, touchLink, type HealthData, type HealthKind } from './phone-health';
 import { listProfiles, openProfile, withProfile } from './profiles';
 import { acksKey, type Acks } from './reminders';
 import { go } from './router';
 import { limit, upcoming, type Planned } from './upcoming';
+import { widgetData, type WidgetSource } from './widget';
 
 /** Everything the installed Android and iPhone app does and a web page cannot. Loaded only in the native build. */
 interface PhonePlugin {
@@ -26,6 +29,15 @@ interface PhonePlugin {
   canBiometrics(): Promise<{ ok: boolean }>;
   /** Fingerprint, face or the phone's own code. */
   biometrics(): Promise<{ ok: boolean }>;
+  setWidget(o: { data: string }): Promise<void>;
+  widgetState(): Promise<{ count: number; canPin: boolean }>;
+  pinWidget(): Promise<void>;
+  /** What stands behind a tap on the widget. Fails when the tap did not come from it. */
+  widgetTap(o: { key: string; id: string }): Promise<{ profile: string; tasks: string[] }>;
+  healthState(): Promise<{ supported: boolean; granted: HealthKind[]; counts: boolean }>;
+  healthAsk(): Promise<{ granted: HealthKind[] }>;
+  healthRead(o: { days: number }): Promise<HealthData>;
+  healthSettings(): Promise<void>;
 }
 const Phone = registerPlugin<PhonePlugin>('Phone');
 export const android = Capacitor.getPlatform() === 'android';
@@ -101,6 +113,39 @@ async function sync(all: boolean): Promise<void> {
   const stale = known.filter((x) => !keep.has(x.id)).map(({ id }) => ({ id }));
   if (stale.length) await LocalNotifications.cancel({ notifications: stale });
 }
+/** Names on the home screen: on, unless the diary is locked or the person has decided. */
+export const widgetNames = (): boolean => prefs.get<boolean | null>('widget-names', null) ?? !lockOn();
+export function setWidgetNames(on: boolean): void { prefs.set('widget-names', on); requestSync(); }
+export const widgetState = (): Promise<{ count: number; canPin: boolean }> => Phone.widgetState();
+export const pinWidget = (): Promise<void> => Phone.pinWidget();
+async function syncWidget(now: Date): Promise<void> {
+  if (!android) return;
+  const profiles = (await listProfiles()).filter((p) => p.ready), sources: WidgetSource[] = [];
+  for (const who of profiles) sources.push(await withProfile(who.id, async (d) => {
+    const [instructions, versions, settings, logs] = await Promise.all([d.instructions.toArray(), d.versions.toArray(), getSettings(d), d.logs.where('date').aboveOrEqual(toDateKey(now)).toArray()]);
+    return { profile: who.id, name: profiles.length > 1 ? who.name : undefined, data: { instructions, versions, settings }, logs };
+  }));
+  await Phone.setWidget({ data: JSON.stringify(widgetData(sources, now, widgetNames())) });
+}
+
+export const healthState = (): Promise<{ supported: boolean; granted: HealthKind[]; counts: boolean }> => (android ? Phone.healthState() : Promise.resolve({ supported: false, granted: [], counts: false }));
+export const askHealth = async (): Promise<HealthKind[]> => (await Phone.healthAsk()).granted;
+export const healthSettings = (): Promise<void> => Phone.healthSettings();
+let reading: Promise<number> | null = null;
+/** Reads the last two weeks, the whole month for the first time. */
+export function syncHealth(force = false): Promise<number> {
+  const l = readLink();
+  if (!android || !l || (!force && l.at && Date.now() - l.at < 10 * 60_000)) return Promise.resolve(0);
+  return (reading ??= (async () => {
+    const data = await Phone.healthRead({ days: l.at ? 14 : 30 });
+    // The connection may have been switched off or moved to another profile meanwhile.
+    if (readLink()?.profile !== l.profile || !(await listProfiles()).some((p) => p.id === l.profile)) return 0;
+    const n = await withProfile(l.profile, (d) => mergeHealth(data, d));
+    touchLink(Date.now());
+    return n;
+  })().finally(() => { reading = null; }));
+}
+
 let queue: Promise<void> = Promise.resolve();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let full = true;
@@ -108,7 +153,7 @@ let full = true;
 export function requestSync(all = false): void {
   full ||= all;
   clearTimeout(timer);
-  timer = setTimeout(() => { const f = full; full = false; queue = queue.then(() => sync(f)).catch((e: unknown) => console.error('reminders', e)); }, 250);
+  timer = setTimeout(() => { const f = full; full = false; queue = queue.then(() => sync(f)).catch((e: unknown) => console.error('reminders', e)).then(() => syncWidget(new Date())).catch((e: unknown) => console.error('widget', e)); }, 250);
 }
 
 /** The Android back button closes a sheet, then goes back, then leaves the app. */
@@ -119,21 +164,35 @@ function onBack(canGoBack: boolean): void {
   else void App.minimizeApp();
 }
 
+function launched(): boolean { try { const was = sessionStorage.getItem('cd:launched') !== null; sessionStorage.setItem('cd:launched', '1'); return was; } catch { return false; } }
+async function fromWidget(url?: string): Promise<void> {
+  const m = /^dnevnik:widget\/(open|done)\/([0-9a-f]+)\/(\d+)$/.exec(url ?? '');
+  if (!m) return;
+  try {
+    const { profile, tasks } = await Phone.widgetTap({ key: m[2]!, id: m[3]! });
+    go('/today');
+    if (m[1] === 'done') requestAct({ action: 'done', tasks, profile });
+    else if (profile !== activeProfile) openProfile(profile);
+  } catch { go('/today'); }
+}
+const quietHealth = (): void => { void syncHealth().catch((e: unknown) => console.error('health', e)); };
 let started = false;
 export function startNative(): void {
   if (started) return;
   started = true;
   if (android) void LocalNotifications.createChannel({ id: CHANNEL, name: 'Время приёма', description: 'Напоминания по вашей схеме', importance: 5, visibility: 0, vibration: true });
   void App.addListener('backButton', ({ canGoBack }) => onBack(canGoBack));
-  void App.addListener('resume', () => { requestSync(true); void LocalNotifications.removeAllDeliveredNotifications(); });
+  void App.addListener('resume', () => { requestSync(true); quietHealth(); void LocalNotifications.removeAllDeliveredNotifications(); });
   void LocalNotifications.registerActionTypes({ types: [{ id: ACTIONS, actions: [{ id: 'done', title: 'Готово', foreground: true }, { id: 'snooze', title: 'Отложить', foreground: true }] }] });
   void LocalNotifications.addListener('localNotificationActionPerformed', ({ notification, actionId }) => {
     const { profile, tasks } = (notification.extra ?? {}) as { profile?: string; tasks?: string[] };
     if ((actionId === 'done' || actionId === 'snooze') && tasks?.length) { go('/today'); requestAct({ action: actionId, tasks, profile: profile ?? activeProfile }); return; }
     if (profile && profile !== activeProfile) openProfile(profile); else go('/today');
   });
-  const quick = (url?: string) => { const what = /^dnevnik:quick\/(intake|temp|feel)$/.exec(url ?? '')?.[1]; if (what) go(`/quick/${what}`, true); };
-  void App.getLaunchUrl().then((u) => quick(u?.url));
+  const quick = (url?: string) => { const what = /^dnevnik:quick\/(intake|temp|feel)$/.exec(url ?? '')?.[1]; if (what) go(`/quick/${what}`, true); if (url === 'dnevnik:phone') go('/phone'); void fromWidget(url); };
+  // The page also starts again when the profile changes: the first tap must not be repeated then.
+  if (!launched()) void App.getLaunchUrl().then((u) => quick(u?.url));
+  quietHealth();
   void App.addListener('appUrlOpen', ({ url }) => quick(url));
   liveQuery(() => Promise.all([db.instructions.toArray(), db.logs.where('date').aboveOrEqual(toDateKey(new Date())).toArray(), db.settings.toArray(), db.timers.toArray(), db.cards.toArray()])).subscribe({ next: () => requestSync(), error: () => undefined });
 }

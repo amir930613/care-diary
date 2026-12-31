@@ -2,11 +2,15 @@ package ru.dnevnikuhoda.app;
 
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.os.ext.SdkExtensions;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.WindowManager;
@@ -14,20 +18,30 @@ import androidx.activity.result.ActivityResult;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import org.json.JSONObject;
 
 /** The system "save as" window and the phone settings of this app. */
-@CapacitorPlugin(name = "Phone")
+@CapacitorPlugin(name = "Phone", permissions = {
+    @Permission(alias = "steps", strings = { "android.permission.health.READ_STEPS" }),
+    @Permission(alias = "sleep", strings = { "android.permission.health.READ_SLEEP" }),
+    @Permission(alias = "pulse", strings = { "android.permission.health.READ_HEART_RATE" })
+})
 public class PhonePlugin extends Plugin {
 
     private File draft() {
@@ -142,5 +156,98 @@ public class PhonePlugin extends Plugin {
         call.resolve(new JSObject()
             .put("battery", !power.isIgnoringBatteryOptimizations(getContext().getPackageName()))
             .put("quiet", filter != NotificationManager.INTERRUPTION_FILTER_ALL && filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN));
+    }
+
+    /** The next intakes for the home screen. */
+    @PluginMethod
+    public void setWidget(PluginCall call) {
+        NextWidget.save(getContext(), call.getString("data", "{}"));
+        call.resolve();
+    }
+
+    private AppWidgetManager widgets() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? AppWidgetManager.getInstance(getContext()) : null;
+    }
+
+    @PluginMethod
+    public void widgetState(PluginCall call) {
+        AppWidgetManager m = widgets();
+        call.resolve(new JSObject().put("count", NextWidget.count(getContext())).put("canPin", Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && m != null && m.isRequestPinAppWidgetSupported()));
+    }
+
+    @PluginMethod
+    public void pinWidget(PluginCall call) {
+        AppWidgetManager m = widgets();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && m != null && m.requestPinAppWidget(new ComponentName(getContext(), NextWidget.class), null, null)) call.resolve();
+        else call.reject("Телефон не дал добавить виджет отсюда. Добавьте его с главного экрана.");
+    }
+
+    @PluginMethod
+    public void widgetTap(PluginCall call) {
+        JSONObject x = NextWidget.tapped(getContext(), call.getString("key", ""), call.getString("id", ""));
+        if (x == null) {
+            call.reject("Виджет устарел.");
+            return;
+        }
+        JSObject r = new JSObject();
+        r.put("profile", x.optString("profile"));
+        r.put("tasks", x.optJSONArray("tasks"));
+        call.resolve(r);
+    }
+
+    private static final String[] HEALTH = { "steps", "sleep", "pulse" };
+
+    private Set<String> granted() {
+        Set<String> out = new LinkedHashSet<>();
+        if (Build.VERSION.SDK_INT < 34) return out;
+        String[] names = { "READ_STEPS", "READ_SLEEP", "READ_HEART_RATE" };
+        for (int i = 0; i < names.length; i++) if (ContextCompat.checkSelfPermission(getContext(), "android.permission.health." + names[i]) == PackageManager.PERMISSION_GRANTED) out.add(HEALTH[i]);
+        return out;
+    }
+
+    @PluginMethod
+    public void healthState(PluginCall call) {
+        boolean supported = Build.VERSION.SDK_INT >= 34;
+        // Since this update of the system the phone counts the steps by itself.
+        boolean counts = supported && SdkExtensions.getExtensionVersion(34) >= 20;
+        call.resolve(new JSObject().put("supported", supported).put("counts", counts).put("granted", new JSArray(granted())));
+    }
+
+    @PluginMethod
+    public void healthAsk(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 34 || granted().size() == HEALTH.length) answered(call);
+        else requestPermissionForAliases(HEALTH, call, "answered");
+    }
+
+    @PermissionCallback
+    private void answered(PluginCall call) {
+        call.resolve(new JSObject().put("granted", new JSArray(granted())));
+    }
+
+    @PluginMethod
+    public void healthRead(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 34) {
+            call.resolve(new JSObject());
+            return;
+        }
+        new HealthReader(getContext()).read(Math.max(1, Math.min(30, call.getInt("days", 14))), granted(), (r) -> {
+            if (r.error() != null) call.reject("Телефон не отдал данные. Попробуйте позже.", r.error());
+            else call.resolve(r.data());
+        });
+    }
+
+    @PluginMethod
+    public void healthSettings(PluginCall call) {
+        Intent mine = new Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS").putExtra(Intent.EXTRA_PACKAGE_NAME, getContext().getPackageName());
+        for (Intent i : new Intent[] { mine, new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS") }) {
+            try {
+                getActivity().startActivity(i);
+                call.resolve();
+                return;
+            } catch (RuntimeException e) {
+                // The next screen is tried.
+            }
+        }
+        call.reject("Не удалось открыть Health Connect. Найдите его в настройках телефона.");
     }
 }

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Activity, Baby, Bandage, CalendarHeart, Check, CircleDashed as BabyIcon, Droplet, Footprints, HeartPulse, SlidersHorizontal, Sprout, TestTubeDiagonal, Utensils, Milk, Moon, Pill, Plus, Ruler, Scale, Smile, Thermometer, Trash2, type LucideIcon } from 'lucide-react';
+import { Activity, Baby, Bandage, CalendarHeart, Check, CircleDashed as BabyIcon, Droplet, Dumbbell, Footprints, HeartPulse, SlidersHorizontal, Sprout, TestTubeDiagonal, Utensils, Milk, Moon, Pill, Plus, Ruler, Scale, Smile, Thermometer, Trash2, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { db } from '../lib/db';
 import { countOf, daysBetween, fmtDay, fmtTime, relativeDay, shiftDate, toDateKey, uid } from '../lib/format';
@@ -13,7 +13,7 @@ import { useFeedback } from './feedback';
 import { useProducts, useSettings, useSummaries, type Summaries } from './hooks';
 import { Button, IconButton, Sheet, TextField } from './kit';
 
-const ICONS: Record<BaseKind, LucideIcon> = { bp: HeartPulse, sugar: TestTubeDiagonal, food: Utensils, move: Footprints, cycle: CalendarHeart, head: BabyIcon, body: Bandage, feel: Smile, sleep: Moon, water: Droplet, temp: Thermometer, weight: Scale, height: Ruler, symptom: Activity, feeding: Milk, diaper: Baby };
+const ICONS: Record<BaseKind, LucideIcon> = { steps: Footprints, pulse: Activity, bp: HeartPulse, sugar: TestTubeDiagonal, food: Utensils, move: Dumbbell, cycle: CalendarHeart, head: BabyIcon, body: Bandage, feel: Smile, sleep: Moon, water: Droplet, temp: Thermometer, weight: Scale, height: Ruler, symptom: Activity, feeding: Milk, diaper: Baby };
 export const trackerIcon = (k: TrackerKind): LucideIcon => ICONS[k as BaseKind] ?? (tracker(k).own?.habit ? Sprout : SlidersHorizontal);
 export const whenText = (when: string | undefined, today: string): string => (!when ? '' : /^\d{4}/.test(when) ? (daysBetween(when, today) > 300 ? 'давно' : fmtDay(when)) : when);
 

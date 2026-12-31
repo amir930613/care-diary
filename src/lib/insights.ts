@@ -100,7 +100,7 @@ export async function weekSummary(today: DateKey, d: CareDB = db): Promise<WeekC
     const cur = list(from, today);
     return { days: cur, now: nums(cur), old: nums(list(before, end)) };
   };
-  const [sleep, feel, weight, water, move] = await Promise.all([both('sleep'), both('feel'), both('weight'), both('water'), both('move')]);
+  const [sleep, feel, weight, water, move, steps] = await Promise.all([both('sleep'), both('feel'), both('weight'), both('water'), both('move'), both('steps')]);
   const week = records.filter((r) => r.date >= from), old = records.filter((r) => r.date < from);
   const written = new Set(week.map((r) => r.date)).size;
   const habits = (settings.own ?? []).filter((o) => o.habit && !o.gone).flatMap((o) => { const n = new Set(week.filter((r) => r.kind === o.id && (r.value ?? 0) > 0).map((r) => r.date)).size; return n ? [`${o.title}: ${countOf(n, 'день', 'дня', 'дней')}`] : []; });
@@ -110,7 +110,7 @@ export async function weekSummary(today: DateKey, d: CareDB = db): Promise<WeekC
   const compare = (k: TrackerKind, x: { now: number[]; old: number[] }, name: string) => { if (x.now.length >= 2 && x.old.length >= 2 && Math.abs(mean(x.now) - mean(x.old)) > 0.02 * mean(x.old)) change.push(`${name}: в среднем ${fmtValue(k, mean(x.now)).toLowerCase()}, неделей раньше ${fmtValue(k, mean(x.old)).toLowerCase()}`); };
   if (feel.now.length >= 2 && feel.old.length >= 2 && Math.abs(mean(feel.now) - mean(feel.old)) >= 0.5) change.push(`Самочувствие: чаще «${(WELLBEING[Math.round(mean(feel.now)) - 1] ?? '').toLowerCase()}», неделей раньше «${(WELLBEING[Math.round(mean(feel.old)) - 1] ?? '').toLowerCase()}»`);
   if (weight.now.length && weight.old.length && weight.now.at(-1) !== weight.old.at(-1)) change.push(`Вес: ${fmtValue('weight', weight.now.at(-1)!)}, было ${fmtValue('weight', weight.old.at(-1)!)}`);
-  compare('water', water, 'Вода'); compare('move', move, 'Движение');
+  compare('water', water, 'Вода'); compare('move', move, 'Движение'); compare('steps', steps, 'Шаги');
   const times = (list: TrackRecord[]) => { const m = new Map<string, number>(); for (const r of list) if (r.kind === 'symptom' && r.name) m.set(r.name, (m.get(r.name) ?? 0) + 1); return m; };
   const s1 = times(week), s0 = times(old);
   for (const [n, c] of [...s1].sort((a, b) => b[1] - a[1]).slice(0, 3)) change.push(`${n}: ${countOf(c, 'раз', 'раза', 'раз')}, неделей раньше ${s0.get(n) ? countOf(s0.get(n)!, 'раз', 'раза', 'раз') : 'не было'}`);

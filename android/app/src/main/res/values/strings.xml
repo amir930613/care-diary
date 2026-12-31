@@ -7,4 +7,10 @@
     <string name="quick_intake">Отметить приём</string>
     <string name="quick_temp">Температура</string>
     <string name="quick_feel">Самочувствие</string>
+    <string name="widget_about">Что и когда принять. Когда придёт время, приём можно отметить</string>
+    <string name="quick_next">Следующий приём</string>
+    <string name="widget_done">Готово</string>
+    <string name="widget_when">Пора, 09:00</string>
+    <string name="widget_name">Название средства</string>
+    <string name="widget_dose">Доза из вашей схемы</string>
 </resources>
