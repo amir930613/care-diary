@@ -62,6 +62,14 @@ test('the lock asks for the code, shows only what was allowed and opens', async 
   await expect(page.getByRole('alert')).toContainText('Код не подошёл');
   await type(page, '2580');
   await expect(page.getByRole('heading', { level: 1, name: 'Здоровье' })).toBeVisible();
+  // «Сразу»: taking a photo must not close the diary, leaving it must.
+  await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => localStorage.getItem(x)?.includes('"salt"'))!; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)!), after: 0 })); });
+  const away = () => page.evaluate(() => { for (const v of ['hidden', 'visible']) { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); } });
+  await page.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; document.body.append(i); i.addEventListener('click', (e) => e.preventDefault()); i.click(); });
+  await away();
+  await expect(page.getByRole('heading', { level: 1, name: 'Здоровье' })).toBeVisible();
+  await away();
+  await expect(page.getByRole('heading', { name: 'Дневник закрыт' })).toBeVisible();
 });
 
 test('the schedule goes to another phone through the code on the screen', async ({ page, browser }) => {

@@ -54,9 +54,17 @@ export function close(): void { if (lockOn()) { locked = true; emit(); } }
 export const useLocked = (): boolean => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => locked);
 export const useLockConfig = (): LockConfig | null => { useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => JSON.stringify(readLock())); return readLock(); };
 
-if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
-  const c = readLock();
-  if (!c) return;
-  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); if (c.after === 0) close(); }
-  else if (hiddenAt !== null && Date.now() - hiddenAt >= c.after * 1000) close();
-});
+/** Taking a photo sends the diary to the background: closing then would lose the picture and the open form. */
+const PICKER = 5 * 60;
+let picking = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => { picking = e.target instanceof HTMLInputElement && e.target.type === 'file'; }, true);
+  document.addEventListener('visibilitychange', () => {
+    const c = readLock();
+    if (!c) return;
+    const after = picking ? Math.max(PICKER, c.after) : c.after;
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); if (after === 0) close(); return; }
+    if (hiddenAt !== null && Date.now() - hiddenAt >= after * 1000) close();
+    picking = false;
+  });
+}
