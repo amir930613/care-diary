@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookHeart, CalendarDays, Check, ChartNoAxesColumn, ChevronRight, FileText, PersonStanding, Pill, Plus, Search, Trash2 } from 'lucide-react';
+import { BookHeart, CalendarDays, Check, ChartNoAxesColumn, ChevronRight, FileText, PersonStanding, Pill, Plus, Search, Stethoscope, Trash2 } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { db, patchSettings } from '../lib/db';
 import { daysBetween, fmtTime, relativeDay, shiftDate, toDateKey } from '../lib/format';
@@ -13,7 +13,7 @@ import { DEFAULT_VOLUMES, EntryForm } from '../ui/EntryForms';
 import { TRACKER_ICON, whenText } from '../ui/EntryHost';
 import { useFeedback } from '../ui/feedback';
 import { useNow, useSettings, useSummaries, type Summaries } from '../ui/hooks';
-import { Button, cx, Empty, IconButton, Page, Segmented, TabHeader, TextField } from '../ui/kit';
+import { Button, cx, Empty, IconButton, Lift, Page, Segmented, TabHeader, TextField } from '../ui/kit';
 
 const Wait = () => <div aria-busy="true" className="min-h-dvh" />;
 
@@ -35,7 +35,7 @@ export function Health() {
       <button type="button" onClick={() => go('/health/add')} className={cx('press flex min-h-14 w-full items-center gap-3.5 text-left font-semibold text-green', !shown.length && 'mt-4')}><Plus size={23} aria-hidden />Добавить показатель</button>
       <section className="mt-6"><h2 className="mb-1 text-xl font-semibold">Всё о здоровье</h2>
         <ul className="divide-y divide-line">
-          {([[CalendarDays, 'История по дням', '/calendar'], [BookHeart, 'Подробные записи', '/journal'], [PersonStanding, 'Карта тела', '/body'], [ChartNoAxesColumn, 'Статистика приёма', '/stats'], [FileText, 'Отчёт врачу', '/report'], [Search, 'Найти запись', '/search']] as const).map(([Icon, title, to]) => (
+          {([[CalendarDays, 'История по дням', '/calendar'], [BookHeart, 'Подробные записи', '/journal'], [PersonStanding, 'Карта тела', '/body'], [ChartNoAxesColumn, 'Статистика приёма', '/stats'], [FileText, 'Отчёт врачу', '/report'], [Stethoscope, 'Вопросы врачу', '/ask'], [Search, 'Найти запись', '/search']] as const).map(([Icon, title, to]) => (
             <li key={to}><button type="button" onClick={() => go(to)} className="flex min-h-14 w-full items-center gap-3.5 text-left font-medium transition-colors active:bg-sunken"><Icon size={23} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden /><span className="flex-1">{title}</span><ChevronRight size={18} className="text-faint" aria-hidden /></button></li>
           ))}
         </ul>
@@ -50,11 +50,11 @@ function Lead({ k, sums, today }: { k: TrackerKind; sums: Summaries; today: stri
   const x = sums[k];
   if (!list) return <div className="h-[300px]" aria-busy="true" />;
   return (
-    <div className="-mx-4 bg-surface px-5 pt-5 pb-3 sm:-mx-6 sm:px-7">
-      <div className="mb-3 flex items-start justify-between gap-3"><button type="button" onClick={() => go(`/health/${k}`)} className="min-w-0 text-left"><span className="block text-sm text-soft">{tracker(k).title}, {whenText(x?.when, today)}</span><span className="block font-display text-2xl leading-tight font-semibold">{x?.value}</span></button><Button small variant="secondary" onClick={() => openEntry(k)}>Записать</Button></div>
+    <Lift className="pb-2">
+      <div className="mb-3 flex items-start justify-between gap-3"><button type="button" onClick={() => go(`/health/${k}`)} className="min-w-0 text-left"><span className="block text-sm text-soft">{tracker(k).title}, {whenText(x?.when, today)}</span><span className="block text-2xl leading-tight font-semibold">{x?.value}</span></button><Button small variant="secondary" onClick={() => openEntry(k)}>Записать</Button></div>
       <DayChart kind={k} days={byDay(k, list, from, today)} today={today} />
       {!list.length && <p className="pb-2 text-sm text-soft">За последние семь дней записей нет.</p>}
-    </div>
+    </Lift>
   );
 }
 function TrackerLine({ k, sums, today }: { k: TrackerKind; sums: Summaries; today: string }) {
@@ -67,11 +67,11 @@ function TrackerLine({ k, sums, today }: { k: TrackerKind; sums: Summaries; toda
   );
 }
 
-export function TrackerPicker({ s, value, onChange }: { s: Pick<Settings, 'personBirthDate'>; value: TrackerKind[]; onChange: (v: TrackerKind[]) => void }) {
+export function TrackerPicker({ s, value, onChange, few }: { /** Only the suggested ones. */ few?: boolean; s: Pick<Settings, 'personBirthDate'>; value: TrackerKind[]; onChange: (v: TrackerKind[]) => void }) {
   const today = toDateKey(new Date());
   const all = available(s, today), first = suggested(s, today);
   const { toast } = useFeedback();
-  const list = [...first.map((k) => tracker(k)), ...all.filter((t) => !first.includes(t.kind))];
+  const list = [...first.map((k) => tracker(k)), ...(few ? all.filter((t) => value.includes(t.kind) && !first.includes(t.kind)) : all.filter((t) => !first.includes(t.kind)))];
   const toggle = (k: TrackerKind) => {
     if (value.includes(k)) onChange(value.filter((x) => x !== k));
     else if (value.length >= MAX_ON_TODAY) toast(`На экране «Сегодня» помещается ${MAX_ON_TODAY}. Снимите один, чтобы добавить другой.`);
@@ -118,12 +118,13 @@ export function TrackerScreen({ kind }: { kind: string }) {
   const groups = new Map<string, Reading[]>();
   for (const r of list.slice(0, limit)) groups.set(r.date, [...(groups.get(r.date) ?? []), r]);
   return (
-    <Page title={t.title} fallback="/health" help={t.until ? 'baby' : 'trackers'} footer={<Button icon={Plus} onClick={() => openEntry(kind)}>Записать</Button>}>
+    <Page title={t.title} fallback="/health" help={t.until ? 'baby' : 'trackers'}>
       <Segmented<Span> label="Период" value={span} onChange={setSpan} options={[{ value: '7', label: 'Неделя' }, { value: '30', label: 'Месяц' }, { value: '90', label: '3 месяца' }]} />
       {full.length > 0 ? <div className="mt-5">
         <p className="mb-2 text-soft">{word === 'mean' ? <>В среднем за день с записями: <span className="nums font-semibold text-ink">{t.day === 'count' ? `${mean.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}` : fmtValue(kind, mean)}</span></> : word === 'change' && newest && oldest && newest !== oldest ? <>Сейчас <span className="nums font-semibold text-ink">{newest.text}</span>, в начале периода <span className="nums">{oldest.text}</span></> : `Дней с записями: ${full.length}`}</p>
         <DayChart key={`${kind}${span}`} kind={kind} days={days} today={today} />
       </div> : <Empty icon={TRACKER_ICON[kind]} title={any ? 'За это время записей нет' : 'Записей пока нет'} text={any ? 'Выберите период побольше.' : `${t.hint}. Первая запись займёт несколько секунд.`} />}
+      <Button className="mt-4 w-full" icon={Plus} onClick={() => openEntry(kind)}>Записать</Button>
       {[...groups].map(([date, l]) => (
         <section key={date} className="mt-6"><h2 className="border-b border-line pb-2 font-semibold">{relativeDay(date, today)}</h2><ul className="divide-y divide-line">{l.map((r) => <ReadingRow key={r.id} r={r} />)}</ul></section>
       ))}
@@ -164,7 +165,7 @@ export function RecordScreen({ id }: { id: string }) {
     try { await db.records.delete(id); history.back(); toast('Запись удалена', { action: { label: 'Вернуть', run: () => void db.records.put(r).catch(fail) } }); } catch (e) { fail(e); }
   };
   const bin = <IconButton icon={Trash2} label="Удалить запись" onClick={() => void remove()} />;
-  if (r.kind === 'prn') return <Page title="По необходимости" fallback="/calendar" action={bin}><p className="font-display text-2xl font-semibold">{r.name}</p><p className="mt-1">{r.dose}</p><p className="mt-1 text-soft">{relativeDay(r.date, toDateKey(new Date()))} в {fmtTime(r.at)}</p></Page>;
+  if (r.kind === 'prn') return <Page title="По необходимости" fallback="/calendar" action={bin}><p className="text-2xl font-semibold">{r.name}</p><p className="mt-1">{r.dose}</p><p className="mt-1 text-soft">{relativeDay(r.date, toDateKey(new Date()))} в {fmtTime(r.at)}</p></Page>;
   return <Page title={tracker(r.kind).title} fallback={`/health/${r.kind}`} action={bin}>{r.open ? <div className="grid gap-4"><p className="text-soft">Запись ещё идёт, с {fmtTime(r.at)}.</p><Button onClick={() => { if (r.kind !== 'prn') openEntry(r.kind); }}>Закончить</Button></div> : <EntryForm key={r.id} kind={r.kind} s={s} record={r} onDone={() => history.back()} />}</Page>;
 }
 

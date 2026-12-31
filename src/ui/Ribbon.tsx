@@ -31,14 +31,14 @@ export function Ribbon({ marks, sleep = [], now, done, total }: { marks: RibbonM
     if (shown.every((j) => Math.abs(xOf(minutesOf(marks[j]!.time)) - x) > 44)) shown.push(i);
   }
   return (
-    <svg viewBox={`0 0 ${W} 52`} role="img" aria-label={`Выполнено ${done} из ${total}`} className="mt-4 block w-full overflow-visible">
+    <svg viewBox={`0 0 ${W} ${marks.length ? 52 : 26}`} role="img" aria-label={`Выполнено ${done} из ${total}`} className="mt-4 block w-full overflow-visible">
       <defs><linearGradient id="day" gradientUnits="userSpaceOnUse" x1={c - 90} x2={c + 90} y1="0" y2="0"><stop offset="0" stopColor="var(--ribbon-light)" stopOpacity="0" /><stop offset=".5" stopColor="var(--ribbon-light)" /><stop offset="1" stopColor="var(--ribbon-light)" stopOpacity="0" /></linearGradient>
         <clipPath id="band"><rect x="0" y="13" width={W} height="6" rx="3" /></clipPath></defs>
       <g clipPath="url(#band)"><rect x="0" y="13" width={W} height="6" fill="var(--ribbon)" /><rect x="0" y="13" width={W} height="6" fill="url(#day)" />
         {sleep.map((r) => { const a = xOf(min(r.at)) - (min(r.at) <= FROM ? 6 : 0), b = xOf(r.end ? min(r.end) : min(now.toISOString())); return b > a && <rect key={r.id} x={a} y="13" width={b - a} height="6" fill="var(--ribbon-sleep)" />; })}</g>
       {marks.map((m, i) => { const x = xOf(minutesOf(m.time)); return (
         <g key={m.time}>
-          {m.state === 'done' ? <g key="d" className="land"><circle cx={x} cy="16" r="10" fill="var(--fill)" /><path d={`M${x - 4.6} 16.4l3.2 3.2 6-6.4`} pathLength={1} className="draw" fill="none" stroke="var(--on-fill)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></g>
+          {m.state === 'done' ? <g key="d" className="land"><circle cx={x} cy="16" r="10" fill="var(--ribbon-done)" /><path d={`M${x - 4.6} 16.4l3.2 3.2 6-6.4`} pathLength={1} className="draw" fill="none" stroke="var(--on-ribbon-done)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></g>
             : m.state === 'now' ? <><circle cx={x} cy="16" r="9.5" fill="var(--bar)" stroke="var(--ribbon-ink)" strokeWidth="2.6" /><circle cx={x} cy="16" r="4" fill="var(--ribbon-ink)" /></>
               : <circle cx={x} cy="16" r="7" fill="var(--bar)" stroke={m.state === 'late' ? 'var(--ribbon-late)' : 'var(--ribbon-soft)'} strokeWidth="2" />}
           {shown.includes(i) && <text x={Math.min(W - 17, Math.max(17, x))} y="46" textAnchor="middle" className={cx('nums text-[13px]', m.state === 'now' && 'font-bold')} fill={m.state === 'now' ? 'var(--ribbon-ink)' : 'var(--ribbon-soft)'}>{m.time}</text>}

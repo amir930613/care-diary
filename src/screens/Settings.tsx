@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarPlus, DatabaseBackup, Download, FileInput, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { BellRing, CalendarPlus, CircleHelp, CirclePlay, DatabaseBackup, MessageCircleHeart, ShieldQuestion, Download, FileInput, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveFile } from '../lib/blobs';
 import { exportBackup, forgetLastExport, isEncrypted, parseJson, readBackup, restoreBackup, type BackupFile } from '../lib/backup';
@@ -8,7 +8,7 @@ import { countOf, daysBetween, fmtDateTime, isTimeKey, toDateKey } from '../lib/
 import { remindersIcs } from '../lib/ics';
 import { PERIOD_LABEL, PERIODS } from '../lib/labels';
 import { importRegimen, validateRegimen, type RegimenFile } from '../lib/regimen';
-import { chime, notificationsSupported, notify, unlockAudio } from '../lib/reminders';
+import { chime, inQuiet, unlockAudio } from '../lib/reminders';
 import { go } from '../lib/router';
 import { checkStorage, isStandalone, prefs, requestPersistence, wipeEverything, type StorageState } from '../lib/storage';
 import { applyTheme, type Theme } from '../lib/theme';
@@ -36,6 +36,11 @@ export function SettingsScreen() {
       <TabHeader title="Ещё" />
       <ProfileRow s={s} />
       <List className="mt-3">
+        <Row icon={CirclePlay} title="Как пользоваться" sub="Один день с дневником, меньше минуты" to="/guide" />
+        <Row icon={CircleHelp} title="Помощь" sub="Ответы на вопросы, без интернета" to="/help" />
+        <Row icon={MessageCircleHeart} title="Отзыв о дневнике" to="/request?topic=app" />
+      </List>
+      <List className="mt-3">
         <Row icon={BellRing} title="Время и напоминания" sub={`Утро ${s.periodTimes.morning}, обед ${s.periodTimes.afternoon}, вечер ${s.periodTimes.evening}`} to="/reminders" />
         {!__NATIVE__ && <Row icon={Smartphone} title="Установить на телефон" sub={isStandalone() ? 'Уже установлено' : 'Чтобы открывать как обычное приложение'} to="/install" />}
         <Row icon={DatabaseBackup} title="Сохранить копию" sub={age === null ? <span className="text-clay">Копии ещё нет</span> : age === 0 ? 'Последняя: сегодня' : <span className={age > 14 ? 'text-clay' : ''}>Последняя: {countOf(age, 'день', 'дня', 'дней')} назад</span>} to="/backup" />
@@ -53,15 +58,19 @@ export function SettingsScreen() {
 export function Reminders() {
   const s = useSettings();
   const reg = useRegimen();
-  const { toast, fail } = useFeedback();
-  const supported = notificationsSupported();
-  const [perm, setPerm] = useState<NotificationPermission>(supported ? Notification.permission : 'default');
+  const { ask, fail } = useFeedback();
   if (!s || !reg) return <div aria-busy="true" className="min-h-dvh" />;
   const save = (p: Partial<Settings>) => void patchSettings(p).catch(fail);
   const confirmed = reg.instructions.filter((i) => i.status === 'confirmed' && i.confirmed);
   const times = confirmed.flatMap((i) => (i.confirmed?.slots ?? []).map((x) => i.reminder.times[x.id] ?? x.time ?? s.periodTimes[x.period]));
+  const repeat = s.repeat ?? { times: 1, every: 10 }, quiet = s.quiet ?? { on: false, from: '22:00', to: '07:00', intakes: false };
+  const night = [...new Set(times)].sort().filter((t) => inQuiet(t, quiet));
+  const silence = async (intakes: boolean) => {
+    if (intakes && !(await ask({ title: 'Не напоминать о приёмах ночью?', text: `${night.length ? `Без напоминания останутся приёмы в ${night.join(', ')}.` : `С ${quiet.from} до ${quiet.to} дневник не напомнит ни об одном приёме.`} Пропустить их станет легче.`, confirm: 'Не напоминать' }))) return;
+    save({ quiet: { ...quiet, intakes } });
+  };
   return (
-    <Page title="Время и напоминания" fallback="/settings">
+    <Page title="Время и напоминания" fallback="/settings" help="reminders">
       <Card><div className="grid gap-3 min-[420px]:grid-cols-3">{PERIODS.map((p) => <TextField key={p} label={PERIOD_LABEL[p]} type="time" value={s.periodTimes[p]} onChange={(v) => { if (isTimeKey(v)) save({ periodTimes: { ...s.periodTimes, [p]: v } }); }} />)}</div></Card>
       {__NATIVE__ ? <PhoneReminders /> : <Section title="Чтобы телефон напоминал сам"><Card>
         <p className="text-soft">Закрытый дневник сам не звонит. Добавьте время приёма в календарь телефона, и он будет напоминать каждый день. Названий и доз в календаре не будет.</p>
@@ -75,11 +84,17 @@ export function Reminders() {
         <Switch label="Запасы и сроки годности" sub="Предупреждать на экране «Сегодня»" checked={s.stockReminders} onChange={(stockReminders) => save({ stockReminders })} />
       </List></Section>
       <Section title="Отложить на"><Segmented label="Отложить на" value={String(s.snoozeMinutes)} onChange={(v) => save({ snoozeMinutes: Number(v) })} options={['5', '10', '15', '30'].map((v) => ({ value: v, label: `${v} мин` }))} /></Section>
-      {!__NATIVE__ && <Section title="Уведомления телефона"><Card>
-        <p>{!supported ? 'Этот браузер не поддерживает уведомления. На iPhone они работают после установки на экран «Домой».' : perm === 'granted' ? 'Разрешены.' : perm === 'denied' ? 'Запрещены. Разрешите их в настройках браузера или телефона.' : 'Нужно ваше разрешение.'}</p>
-        {supported && perm === 'default' && <Button className="mt-4 w-full" icon={BellRing} onClick={() => void Notification.requestPermission().then(setPerm)}>Разрешить уведомления</Button>}
-        {supported && perm === 'granted' && <Button small variant="secondary" className="mt-4" onClick={() => void notify('Проверьте сегодняшние записи', 'test').then((ok) => toast(ok ? 'Уведомление отправлено' : 'Не удалось показать уведомление'))}>Проверить уведомление</Button>}
-      </Card></Section>}
+      <Section title="Если не отметили приём"><Card className="grid gap-4">
+        <p className="font-medium">Напомнить ещё раз</p><Segmented label="Сколько раз повторить" value={String(repeat.times)} onChange={(v) => save({ repeat: { ...repeat, times: Number(v) } })} options={[['0', 'Нет'], ['1', '1 раз'], ['2', '2 раза'], ['3', '3 раза']].map(([value, label]) => ({ value: value!, label: label! }))} />
+        {repeat.times > 0 && <Segmented label="Через сколько минут повторить" value={String(repeat.every)} onChange={(v) => save({ repeat: { ...repeat, every: Number(v) } })} options={['5', '10', '15', '30'].map((v) => ({ value: v, label: `${v} мин` }))} />}
+        <p className="text-sm text-soft">Повторы прекратятся, как только вы отметите приём.</p>
+      </Card></Section>
+      <Section title="Тихие часы"><List>
+        <Switch label="Не шуметь ночью" sub="Молчат повторы и предупреждения. Приёмы напоминают" checked={quiet.on} onChange={(on) => save({ quiet: { ...quiet, on } })} />
+        {quiet.on && <div className="grid grid-cols-2 gap-3 p-4"><TextField label="С" type="time" value={quiet.from} onChange={(v) => { if (isTimeKey(v)) save({ quiet: { ...quiet, from: v } }); }} /><TextField label="До" type="time" value={quiet.to} onChange={(v) => { if (isTimeKey(v)) save({ quiet: { ...quiet, to: v } }); }} /></div>}
+        {quiet.on && <Switch label="Молчать и о приёмах" sub={quiet.intakes && night.length ? <span className="text-clay">Без напоминания останутся: {night.join(', ')}</span> : 'Включайте, только если ночью ничего принимать не нужно'} checked={quiet.intakes} onChange={(intakes) => void silence(intakes)} />}
+      </List></Section>
+      <List className="mt-8"><Row icon={ShieldQuestion} title="Проверка напоминаний" sub="Пробное уведомление и что мешает" to="/check" /></List>
       {confirmed.length > 0 && <Section title="По средствам"><List>{confirmed.map((i) => <Switch key={i.id} label={i.title} checked={i.reminder.enabled} onChange={(enabled) => void db.instructions.update(i.id, { reminder: { ...i.reminder, enabled } })} />)}</List></Section>}
     </Page>
   );

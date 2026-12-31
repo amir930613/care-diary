@@ -57,7 +57,7 @@ const useNote = (record?: TrackRecord) => {
 /** A big number that can be typed or nudged. */
 function Amount({ label, unit, value, onChange, step, start, digits = 1, error }: { label: string; unit: string; value: string; onChange: (v: string) => void; step: number; start: number; digits?: number; error?: string }) {
   const nudge = (d: number) => { const n = num(value); onChange(fmtNumber(Math.max(0, n === undefined ? start : Math.round((n + d) * 100) / 100), digits).replace(/\s/g, '')); };
-  const side = (icon: ReactNode, l: string, d: number) => <button type="button" aria-label={`${label}: ${l}`} onClick={() => nudge(d)} className="press grid size-14 shrink-0 place-items-center rounded-card border border-edge text-ink">{icon}</button>;
+  const side = (icon: ReactNode, l: string, d: number) => <button type="button" aria-label={`${label}: ${l}`} onClick={() => nudge(d)} className="press grid size-14 shrink-0 place-items-center rounded-full border border-edge text-ink">{icon}</button>;
   return (
     <div>
       <div className="flex items-center gap-3">
@@ -65,7 +65,7 @@ function Amount({ label, unit, value, onChange, step, start, digits = 1, error }
         <label className="flex min-w-0 flex-1 items-baseline justify-center gap-1.5">
           <span className="sr-only">{label}</span>
           <input inputMode="decimal" autoComplete="off" value={value} placeholder={fmtNumber(start, digits)} aria-invalid={error ? true : undefined} onChange={(e) => onChange(e.target.value)} size={5}
-            className="nums min-h-14 w-full min-w-0 max-w-[5.2ch] rounded-card border-b-2 border-edge bg-transparent text-center font-display text-[34px] font-semibold outline-none placeholder:text-faint focus:border-green" />
+            className="nums min-h-14 w-full min-w-0 max-w-[5.2ch] rounded-card border-b-2 border-edge bg-transparent text-center text-[34px] font-semibold outline-none placeholder:text-faint focus:border-green" />
           <span className="text-soft">{unit}</span>
         </label>
         {side(<Plus size={22} aria-hidden />, 'больше', step)}
@@ -127,7 +127,7 @@ function SleepForm(p: FormProps) {
       {!asleep && <>
         {!r && small && <p className="-mb-2 font-medium">Или укажите время</p>}
         <div className="grid grid-cols-2 gap-3"><TextField label="Время засыпания" type="time" value={from} onChange={setFrom} /><TextField label="Время пробуждения" type="time" value={to} onChange={setTo} /></div>
-        {start && end && <p className="nums -mt-2 font-display text-xl font-semibold">{fmtMinutes((Date.parse(end) - Date.parse(start)) / 60_000)}</p>}
+        {start && end && <p className="nums -mt-2 text-xl font-semibold">{fmtMinutes((Date.parse(end) - Date.parse(start)) / 60_000)}</p>}
         <TextField label="День пробуждения" type="date" max={toDateKey(now)} value={day} onChange={setDay} />
         <div><Label>Как спалось? Можно не отмечать</Label><div className="flex flex-wrap gap-2">{SLEEP_QUALITY.map((q, i) => <Chip key={q} on={quality === i + 1} onClick={() => setQuality(quality === i + 1 ? undefined : i + 1)}>{q}</Chip>)}</div></div>
         <div><Label>Сколько раз просыпались</Label><div className="flex gap-2">{[0, 1, 2, 3, 4, 5].map((n) => <Chip key={n} on={wakings === n} onClick={() => setWakings(wakings === n ? undefined : n)}>{n === 5 ? '5+' : n}</Chip>)}</div></div>
@@ -193,7 +193,7 @@ function SymptomForm(p: FormProps) {
       <div className="grid gap-3"><div className="flex flex-wrap gap-2">{names.map((x) => <Chip key={x} on={name === x} onClick={() => setName(name === x ? '' : x)}>{x}</Chip>)}</div>
         <TextField label="Или напишите своё" value={name} onChange={setName} maxLength={60} /></div>
       <div>
-        <div className="mb-1 flex items-baseline justify-between"><label htmlFor="power" className="text-sm font-medium">Сила от 0 до 10</label><output htmlFor="power" className="nums font-display text-xl font-semibold">{v ?? 'не указана'}</output></div>
+        <div className="mb-1 flex items-baseline justify-between"><label htmlFor="power" className="text-sm font-medium">Сила от 0 до 10</label><output htmlFor="power" className="nums text-xl font-semibold">{v ?? 'не указана'}</output></div>
         <input id="power" type="range" min={0} max={10} step={1} value={v ?? 0} aria-valuetext={v === undefined ? 'не указана' : `${v} из 10`} onChange={(e) => setV(Number(e.target.value))} onClick={() => setV((x) => x ?? 0)} className="h-12 w-full" />
         <p aria-hidden className="flex justify-between text-sm text-soft"><span>почти нет</span><span>очень сильно</span></p>
       </div>
@@ -242,7 +242,7 @@ function FeedingForm(p: FormProps) {
     return (
       <button type="button" aria-pressed={Boolean(on)} aria-label={`${label}: ${on ? 'остановить' : 'начать'}`} onClick={() => void act(() => switchSide(side))} className={cx('press grid min-h-[108px] content-center justify-items-center gap-1.5 rounded-card border', on ? 'border-green bg-green text-on-green' : 'border-edge')}>
         <span className="flex items-center gap-2 font-semibold">{on ? <Pause size={18} aria-hidden /> : <Play size={18} aria-hidden />}{label}</span>
-        <span className="nums font-display text-2xl font-semibold">{clock(s[side])}</span>
+        <span className="nums text-2xl font-semibold">{clock(s[side])}</span>
         {!running && <span className="text-sm text-soft">{before ? 'была в прошлый раз' : '\u00a0'}</span>}
       </button>
     );

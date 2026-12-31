@@ -50,7 +50,7 @@ export function PrepScreen({ id }: { id: string }) {
       <Section title="Порядок"><ol className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">
         {p.steps.map((s, i) => { const on = steps.includes(i); return (
           <li key={i}><button type="button" aria-pressed={on} onClick={() => setSteps(on ? steps.filter((x) => x !== i) : [...steps, i])} className="flex min-h-16 w-full items-center gap-3.5 px-4 py-3 text-left">
-            <span className={cx('nums grid size-9 shrink-0 place-items-center rounded-full font-semibold transition', on ? 'bg-green text-on-green' : 'bg-mist text-green')}>{on ? <Check size={18} aria-hidden /> : i + 1}</span><span className={cx('flex-1', on && 'text-soft')}>{s}</span></button></li>
+            <span className={cx('nums grid size-9 shrink-0 place-items-center rounded-full font-semibold transition', on ? 'bg-green text-on-green' : 'bg-mist text-on-mist')}>{on ? <Check size={18} aria-hidden /> : i + 1}</span><span className={cx('flex-1', on && 'text-soft')}>{s}</span></button></li>
         ); })}
       </ol></Section>
       <div className="mt-5 grid gap-2">

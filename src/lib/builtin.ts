@@ -3,7 +3,7 @@ import { borrowCatalogue } from './profiles';
 import { importRegimen, type RegimenFile } from './regimen';
 
 /** Raise it when src/data/catalog.json or the pictures change: every profile is then refreshed once. */
-export const CATALOG_VERSION = 1;
+export const CATALOG_VERSION = 2;
 const PICTURES = import.meta.glob<string>('../assets/products/*.jpg', { query: '?url', import: 'default', eager: true });
 const CAPTION = 'Фото упаковки. Оформление вашей может отличаться';
 
@@ -24,13 +24,16 @@ async function install(d: CareDB): Promise<void> {
   for (const [path, url] of Object.entries(PICTURES)) {
     const productId = path.split('/').at(-1)!.replace('.jpg', '');
     const has = () => d.photos.where('[owner+ownerId]').equals(['product', productId]).count();
-    if (await has()) continue;
+    // Our own picture is refreshed, the person's pictures and the choice of the main one stay.
+    const own = await d.photos.get(`own-${productId}`);
+    if (!own && await has()) continue;
     try {
       const r = await fetch(url);
       if (!r.ok) throw new Error(String(r.status));
       const blob = new Blob([await r.arrayBuffer()], { type: 'image/jpeg' });
       await d.transaction('rw', d.photos, async () => {
-        if (!(await has())) await d.photos.put({ id: `own-${productId}`, owner: 'product', ownerId: productId, kind: 'package', blob, createdAt: new Date().toISOString(), primary: true, caption: CAPTION });
+        if (own) await d.photos.update(own.id, { blob });
+        else if (!(await has())) await d.photos.put({ id: `own-${productId}`, owner: 'product', ownerId: productId, kind: 'package', blob, createdAt: new Date().toISOString(), primary: true, caption: CAPTION });
       });
     } catch { complete = false; }
   }

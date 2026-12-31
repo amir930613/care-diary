@@ -3,11 +3,14 @@ import { BellRing, Check, Clock3, RefreshCw, Timer as TimerIcon, X } from 'lucid
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { onAct, requestAct, runAct } from '../lib/act';
 import { activeProfile, db } from '../lib/db';
 import { fmtCountdown, toDateKey } from '../lib/format';
 import { acksKey, chime, dueReminders, FOREVER, notify, unlockAudio, type Acks } from '../lib/reminders';
 import { prefs } from '../lib/storage';
 import type { Timer } from '../lib/types';
+import { query, go, useRoute } from '../lib/router';
+import { useFeedback } from './feedback';
 import { useDay, useNow, useRegimen } from './hooks';
 import { Button, IconButton } from './kit';
 import { useTaskActions } from './TaskCard';
@@ -15,30 +18,37 @@ import { useTaskActions } from './TaskCard';
 const ACKS = acksKey(activeProfile);
 const slide = { initial: { y: -24, opacity: 0 }, animate: { y: 0, opacity: 1 }, exit: { y: -16, opacity: 0 }, transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const } };
 
+const saved = (today: string): Acks => Object.fromEntries(Object.entries(prefs.get<Acks>(ACKS, {})).filter(([k]) => k.startsWith(today)));
+
 /** In-app reminders. They work only while the app is open: a server-less web app cannot promise more. */
 export function ReminderHost() {
   const now = useNow();
+  const path = useRoute();
   const today = toDateKey(now);
   const reg = useRegimen();
   const tasks = useDay(today, now);
   const { mark } = useTaskActions();
-  const [acks, setAcks] = useState<Acks>(() => Object.fromEntries(Object.entries(prefs.get<Acks>(ACKS, {})).filter(([k]) => k.startsWith(today))));
+  const [acks, setAcks] = useState<Acks>(() => saved(today));
   const fired = useRef(new Set<string>());
   useEffect(() => { prefs.set(ACKS, acks); if (__NATIVE__) void import('../lib/native').then((m) => m.requestSync()); }, [acks]);
   useEffect(() => { window.addEventListener('pointerdown', unlockAudio, { once: true }); return () => window.removeEventListener('pointerdown', unlockAudio); }, []);
 
+  // A notification button may have put the reminder off.
+  useEffect(() => { const f = () => setAcks(saved(toDateKey(new Date()))); window.addEventListener('care-acks', f); return () => window.removeEventListener('care-acks', f); }, []);
+
   const due = reg && tasks ? dueReminders(tasks, reg.instructions, reg.settings, acks, now) : [];
   const first = due[0];
-  const signature = due.map((d) => `${d.key}#${acks[d.key] ?? 0}`).join();
+  const signature = due.map((d) => `${d.key}#${acks[d.key] ?? 0}#${d.round}`).join();
   useEffect(() => {
     if (!reg) return;
-    for (const d of due) {
-      const mark = `${d.key}#${acks[d.key] ?? 0}`;
-      if (fired.current.has(mark)) continue;
-      fired.current.add(mark);
-      if (!__NATIVE__ && reg.settings.soundEnabled) chime();
-      void notify(`Запланированное время приёма: ${d.task.time}${reg.settings.showNamesInNotifications ? `. ${d.task.snapshot.title}` : ''}`, d.task.id);
-    }
+    // Intakes of one minute come as one notification: the button marks them together.
+    const fresh = due.filter((d) => !fired.current.has(`${d.key}#${acks[d.key] ?? 0}#${d.round}`));
+    if (!fresh.length) return;
+    for (const d of fresh) fired.current.add(`${d.key}#${acks[d.key] ?? 0}#${d.round}`);
+    if (!__NATIVE__ && reg.settings.soundEnabled) chime();
+    const byTime = new Map<string, typeof fresh>();
+    for (const d of fresh) byTime.set(d.task.time, [...(byTime.get(d.task.time) ?? []), d]);
+    for (const [time, l] of byTime) void notify(`Время приёма: ${time}${reg.settings.showNamesInNotifications ? `. ${l.map((d) => d.task.snapshot.title).join(', ')}` : ''}`, `intake-${time}`, l.map((d) => d.task.id), activeProfile);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
 
@@ -46,15 +56,16 @@ export function ReminderHost() {
   return (
     <div className="no-print pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center px-3 pt-[max(10px,env(safe-area-inset-top))]">
       <AnimatePresence>
-        {first && reg && (
+        {/* «Сегодня» already shows the same intake with its button. */}
+        {first && reg && !/^\/today/.test(path) && (
           <motion.section key={first.key} {...slide} role="alert" className="pointer-events-auto w-full max-w-[460px] rounded-card bg-surface p-4 shadow-up">
             <div className="flex items-start gap-3">
               <BellRing size={22} className="mt-0.5 shrink-0 text-green" aria-hidden />
-              <div className="min-w-0 flex-1"><p className="text-sm text-soft">Запланированное время приёма, {first.task.time}</p><p className="font-semibold">{first.task.snapshot.title}</p><p className="text-sm">{first.task.snapshot.dose}, {first.task.snapshot.route}</p>{due.length > 1 && <p className="mt-1 text-sm text-soft">И ещё записей: {due.length - 1}</p>}</div>
+              <div className="min-w-0 flex-1"><p className="text-sm text-soft">Время приёма, {first.task.time}{first.round > 0 && '. Напоминаем ещё раз'}</p><p className="font-semibold">{first.task.snapshot.title}</p><p className="text-sm">{first.task.snapshot.dose}, {first.task.snapshot.route}</p>{due.length > 1 && <p className="mt-1 text-sm text-soft">И ещё приёмов: {due.length - 1}</p>}</div>
               <IconButton icon={X} label="Скрыть напоминание" className="-mt-2 -mr-2" onClick={() => silence(FOREVER)} />
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <Button small icon={Check} onClick={() => void mark(first.task, 'done')}>Выполнено</Button>
+              <Button small icon={Check} onClick={() => void mark(first.task, 'done')}>Готово</Button>
               <Button small variant="secondary" icon={Clock3} onClick={() => silence(Date.now() + reg.settings.snoozeMinutes * 60_000)}>Через {reg.settings.snoozeMinutes} мин</Button>
             </div>
           </motion.section>
@@ -62,6 +73,27 @@ export function ReminderHost() {
       </AnimatePresence>
     </div>
   );
+}
+
+/** Carries out what was pressed on a notification, also when the press has opened the app. */
+export function ActHost() {
+  const path = useRoute();
+  const { toast, fail } = useFeedback();
+  useEffect(() => {
+    const run = () => void runAct().then((t) => { if (t) toast(t); }).catch(fail);
+    const message = (e: MessageEvent) => { const d = e.data as { type?: string; action?: string; tasks?: string[]; profile?: string } | null; if (d?.type === 'care-act' && (d.action === 'done' || d.action === 'snooze') && Array.isArray(d.tasks) && d.profile) requestAct({ action: d.action, tasks: d.tasks, profile: d.profile }); };
+    run();
+    const off = onAct(run);
+    navigator.serviceWorker?.addEventListener('message', message);
+    return () => { off(); navigator.serviceWorker?.removeEventListener('message', message); };
+  }, [toast, fail]);
+  useEffect(() => {
+    const q = query(path), action = q.get('act'), profile = q.get('profile');
+    if (!action) return;
+    go('/today', true);
+    if ((action === 'done' || action === 'snooze') && profile) requestAct({ action, profile, tasks: (q.get('tasks') ?? '').split(',') });
+  }, [path]);
+  return null;
 }
 
 export function TimerHost() {

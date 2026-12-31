@@ -1,18 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addMonths, endOfMonth, endOfWeek, startOfMonth, startOfWeek } from 'date-fns';
-import { CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight, FileText, NotebookPen } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, NotebookPen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { db } from '../lib/db';
-import { countOf, dateRange, fmtDate, fmtDay, fmtMonth, fmtWeekday, fromDateKey, relativeDay, shiftDate, toDateKey } from '../lib/format';
+import { countOf, dateRange, fmtDate, fmtDay, fmtMonth, fmtTime, fmtWeekday, fromDateKey, relativeDay, shiftDate, toDateKey } from '../lib/format';
 import { journalRows } from '../lib/report';
 import { go } from '../lib/router';
 import { dayMark, totals, type DayMark, type Task } from '../lib/schedule';
+import { recordDetails, recordText, tracker } from '../lib/trackers';
 import { useDay, useDays, useNow, useProducts } from '../ui/hooks';
-import { Button, Card, cx, Empty, Facts, IconButton, List, Page, Row, Section, Segmented, TabHeader } from '../ui/kit';
+import { Button, Card, cx, Empty, Facts, IconButton, List, Page, Section, Segmented } from '../ui/kit';
 import { PhotoStrip, ProductThumb } from '../ui/photos';
 import { MiniRing } from '../ui/Ring';
-import { TaskCard } from '../ui/TaskCard';
+import { MISSED, TaskCard } from '../ui/TaskCard';
 
 const MARK: Record<DayMark, string> = { none: 'нет записей', full: 'всё выполнено', partial: 'выполнено частично', skipped: 'есть пропуски' };
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -23,12 +24,11 @@ export function CalendarScreen() {
   const [month, setMonth] = useState(() => startOfMonth(now));
   const from = toDateKey(startOfWeek(month, { weekStartsOn: 1 })), to = toDateKey(endOfWeek(endOfMonth(month), { weekStartsOn: 1 }));
   const days = useDays(from, to, now);
-  const journal = useLiveQuery(async () => new Set((await db.journal.where('date').between(from, to, true, true).toArray()).map((j) => j.date)), [from, to]);
+  const journal = useLiveQuery(async () => new Set([...await db.journal.where('date').between(from, to, true, true).keys(), ...await db.records.where('date').between(from, to, true, true).keys()].map(String)), [from, to]);
   const monthTasks = days ? [...days].filter(([k]) => fromDateKey(k).getMonth() === month.getMonth()).flatMap(([, t]) => t) : [];
   const t = totals(monthTasks);
   return (
-    <>
-      <TabHeader title="История" sub="Нажмите на день, чтобы открыть его" />
+    <Page title="История по дням" fallback="/health">
       <Card className="px-3.5 pt-3 pb-5">
         <div className="mb-2 flex items-center justify-between">
           <IconButton icon={ChevronLeft} label="Предыдущий месяц" onClick={() => setMonth(addMonths(month, -1))} />
@@ -40,7 +40,7 @@ export function CalendarScreen() {
           {dateRange(from, to).map((k) => {
             const d = fromDateKey(k), out = d.getMonth() !== month.getMonth(), s = totals(days?.get(k) ?? []), mark = dayMark(s), future = k > today;
             return (
-              <button key={k} type="button" disabled={future} aria-current={k === today ? 'date' : undefined} aria-label={`${fmtDate(k)}: ${MARK[mark]}${journal?.has(k) ? ', есть запись в дневнике' : ''}`} onClick={() => go(`/day/${k}`)}
+              <button key={k} type="button" disabled={future} aria-current={k === today ? 'date' : undefined} aria-label={`${fmtDate(k)}: ${MARK[mark]}${journal?.has(k) ? ', есть записи о здоровье' : ''}`} onClick={() => go(`/day/${k}`)}
                 className={cx('relative mx-auto grid h-[50px] w-full place-items-center rounded-2xl transition active:scale-90', (out || future) && 'opacity-35')}>
                 {mark !== 'none' && <MiniRing done={s.done} skipped={s.skipped} total={s.total} />}
                 <span className={cx('nums relative grid size-[30px] place-items-center rounded-full text-[15px]', mark === 'full' && 'bg-green font-semibold text-on-green', mark !== 'full' && k === today && 'bg-beige font-semibold')}>{d.getDate()}</span>
@@ -51,16 +51,11 @@ export function CalendarScreen() {
         </div>
         <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-4 text-sm text-soft">
           {([[2, 0, true, 'Всё выполнено'], [1, 0, false, 'Частично'], [0, 1, false, 'Пропуски']] as const).map(([d, s, full, l]) => <li key={l} className="flex items-center gap-2"><span className="relative size-6 shrink-0"><span className="absolute inset-0 origin-top-left scale-[.6]"><span className="relative block size-10"><MiniRing done={d} skipped={s} total={2} />{full && <span className="absolute inset-[6px] rounded-full bg-green" />}</span></span></span>{l}</li>)}
-          <li className="flex items-center gap-2"><span className="grid size-6 place-items-center"><span className="size-1.5 rounded-full bg-sage" /></span>Запись в дневнике</li>
+          <li className="flex items-center gap-2"><span className="grid size-6 place-items-center"><span className="size-1.5 rounded-full bg-sage" /></span>Записи о здоровье</li>
         </ul>
       </Card>
       {t.total > 0 && <p className="mt-4 px-1 text-soft">За месяц выполнено {t.done} из {countOf(t.total, 'записи', 'записей', 'записей')}.</p>}
-      <List className="mt-5">
-        <Row icon={NotebookPen} title="Самочувствие" sub="Все записи и графики" to="/journal" />
-        <Row icon={FileText} title="Отчёт для врача" sub="Сохранить в PDF или распечатать" to="/report" />
-        <Row icon={ChartNoAxesColumn} title="Статистика приёма" to="/stats" />
-      </List>
-    </>
+    </Page>
   );
 }
 
@@ -69,7 +64,8 @@ export function DayScreen({ date }: { date: string }) {
   const today = toDateKey(now);
   const tasks = useDay(date, now);
   const entries = useLiveQuery(async () => (await db.journal.where('date').equals(date).toArray()).sort((a, b) => a.time.localeCompare(b.time)), [date]);
-  if (!tasks || !entries) return <div aria-busy="true" className="min-h-dvh" />;
+  const records = useLiveQuery(async () => (await db.records.where('date').equals(date).toArray()).sort((a, b) => a.at.localeCompare(b.at)), [date]);
+  if (!tasks || !entries || !records) return <div aria-busy="true" className="min-h-dvh" />;
   const t = totals(tasks);
   return (
     <Page title={relativeDay(date, today)} fallback="/calendar" action={<>
@@ -79,10 +75,11 @@ export function DayScreen({ date }: { date: string }) {
       <p className="px-1 pb-4 text-soft">{fmtWeekday(date)}, {fmtDate(date)}{t.total > 0 && `. Выполнено ${t.done} из ${t.total}`}</p>
       {tasks.length ? <ul className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{tasks.map((x) => <TaskCard key={x.id} task={x} now={now} />)}</ul>
         : <Card><p className="text-soft">В этот день ничего не нужно было принимать.</p></Card>}
-      {t.unmarked > 0 && <p className="mt-3 px-1 text-sm text-soft">Если приём пропущен, не увеличивайте следующую дозу без указания специалиста.</p>}
-      <Section title="Самочувствие" action={<Button small variant="quiet" className="-mr-3" icon={NotebookPen} onClick={() => go(`/journal/new?date=${date}`)}>Добавить</Button>}>
-        {entries.length ? <div className="grid gap-3">{entries.map((j) => <Card key={j.id} className="pt-3"><div className="flex items-center justify-between"><h3 className="nums font-semibold">{j.time}</h3><Button small variant="quiet" className="-mr-3" onClick={() => go(`/journal/${j.id}`)}>Изменить</Button></div><Facts rows={journalRows(j)} /><PhotoStrip owner="journal" ownerId={j.id} /></Card>)}</div>
-          : <Card><p className="text-soft">Записей нет.</p></Card>}
+      {t.unmarked > 0 && <p className="mt-3 px-1 text-sm text-soft">{MISSED}</p>}
+      <Section title="Записи о здоровье" action={<Button small variant="quiet" className="-mr-3" icon={NotebookPen} onClick={() => go(`/journal/new?date=${date}`)}>Добавить</Button>}>
+        {records.length > 0 && <List>{records.map((r) => <button key={r.id} type="button" onClick={() => go(`/record/${r.id}`)} className="flex min-h-14 w-full items-center gap-4 px-4 py-2.5 text-left transition-colors active:bg-sunken"><span className="nums w-12 shrink-0 text-soft">{fmtTime(r.at)}</span><span className="min-w-0 flex-1"><span className="block font-medium">{r.kind === 'prn' ? r.name : tracker(r.kind).title}</span><span className="block text-sm text-soft">{r.kind === 'prn' ? `по необходимости, ${r.dose}` : [recordText(r), recordDetails(r)].filter(Boolean).join('. ')}</span></span><ChevronRight size={18} className="shrink-0 text-faint" aria-hidden /></button>)}</List>}
+        {entries.length > 0 && <div className="mt-3 grid gap-3">{entries.map((j) => <Card key={j.id} className="pt-3"><div className="flex items-center justify-between"><h3 className="nums font-semibold">{j.time}</h3><Button small variant="quiet" className="-mr-3" onClick={() => go(`/journal/${j.id}`)}>Изменить</Button></div><Facts rows={journalRows(j)} /><PhotoStrip owner="journal" ownerId={j.id} /></Card>)}</div>}
+        {!records.length && !entries.length && <p className="px-1 text-soft">Записей нет.</p>}
       </Section>
     </Page>
   );
@@ -104,7 +101,7 @@ export function Stats() {
   const t = totals(all), marked = t.total - t.pending;
   const by = products.map((p) => ({ p, t: totals(all.filter((x) => x.snapshot.productIds.includes(p.id))) })).filter((x) => x.t.total - x.t.pending > 0);
   return (
-    <Page title="Статистика" fallback="/calendar">
+    <Page title="Статистика приёма" fallback="/health">
       <Segmented label="Период" value={span} onChange={(v) => { setSpan(v); setOffset(0); }} options={[{ value: '7', label: '7 дней' }, { value: '30', label: '30 дней' }]} />
       <div className="my-2 flex items-center justify-between"><IconButton icon={ChevronLeft} label="Раньше" onClick={() => setOffset(offset + 1)} /><p aria-live="polite" className="font-medium">{fmtDay(from)} – {fmtDay(to)}</p><IconButton icon={ChevronRight} label="Позже" disabled={offset === 0} onClick={() => setOffset(offset - 1)} /></div>
       {marked === 0 ? <Card className="p-0!"><Empty icon={CalendarDays} title="За период отметок нет" text="Статистика считает только назначения из схемы." /></Card> : <>

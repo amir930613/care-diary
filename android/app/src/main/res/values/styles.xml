@@ -5,7 +5,7 @@
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
-        <item name="colorAccent">#5E9A14</item>
+        <item name="colorAccent">#00754A</item>
         <item name="android:background">@null</item>
         <item name="android:windowBackground">@color/ic_launcher_background</item>
     </style>

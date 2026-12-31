@@ -60,31 +60,38 @@ test('done, undo, skip, move, note, edit history and persistence', async ({ page
   await expect(page.getByRole('img', { name: 'Выполнено 0 из 3' })).toBeVisible();
   await page.getByRole('button', { name: /^Отметить выполненным: A, 08:00/ }).click();
   await expect(page.getByRole('img', { name: 'Выполнено 1 из 3' })).toBeVisible();
-  await page.getByRole('button', { name: 'Утро: всё отмечено' }).click();
-  await expect(tasks.nth(0)).toContainText(/Сделано в 10:0\d/);
+  await page.getByRole('button', { name: /^Утро готово/ }).click();
+  await expect(tasks.filter({ hasText: /Сделано в 10:0\d/ })).toHaveCount(1);
   await page.getByRole('status').getByRole('button', { name: 'Отменить' }).click();
   await expect(page.getByRole('img', { name: 'Выполнено 0 из 3' })).toBeVisible();
-  await tasks.nth(0).getByRole('button', { expanded: false }).click();
+  // The nearest intake stands first, close up.
   await tasks.nth(0).getByRole('button', { name: 'Пропустить' }).click();
-  await expect(tasks.nth(0)).toContainText('Пропущено');
-  const noon = tasks.nth(1);
-  if (!(await noon.getByRole('button', { name: 'Перенести' }).isVisible())) await noon.getByRole('button', { expanded: false }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Забыли' }).click();
+  await page.getByRole('button', { name: 'Отметить пропуск' }).click();
+  await expect(page.getByText('Отмечено: пропущено')).toBeVisible();
+  const noon = tasks.nth(0);
+  await expect(noon).toContainText('13:00');
   await noon.getByRole('button', { name: 'Перенести' }).click();
   await page.getByLabel('Новое время сегодня').fill('15:30');
   await page.getByRole('button', { name: 'Перенести на 15:30' }).click();
   await expect(noon).toContainText('15:30');
-  await noon.getByRole('button', { name: 'Добавить заметку' }).click();
+  await noon.getByRole('button', { name: /^Отметить выполненным/ }).click();
+  await page.getByRole('button', { name: /^Обед готово/ }).click();
+  const lunch = tasks.filter({ hasText: 'Сделано в' });
+  await lunch.getByRole('button', { expanded: false }).click();
+  await lunch.getByRole('button', { name: 'Изменить' }).click();
   await page.getByLabel('Заметка').fill('моя заметка');
-  await page.getByRole('radio', { name: 'Выполнено' }).click();
+  // A time that has not come yet is refused.
   await page.getByLabel('Фактическое время').fill('15:45');
+  await expect(page.getByText('Это время ещё не наступило.')).toBeVisible();
+  await page.getByLabel('Фактическое время').fill('09:45');
   await page.getByRole('button', { name: 'Сохранить' }).click();
-  await page.getByRole('button', { name: 'Обед: всё отмечено' }).click();
-  await expect(noon).toContainText('Сделано в 15:45');
+  await expect(lunch).toContainText('Сделано в 09:45');
   await page.reload();
   await expect(page.getByRole('img', { name: 'Выполнено 1 из 3' })).toBeVisible();
-  await tab(page, 'История');
+  await open(page, '/calendar');
   await page.getByRole('button', { name: /^10 июня 2026: выполнено частично/ }).click();
-  await expect(page.getByTestId('task').nth(1)).toContainText('15:45');
+  await expect(page.getByTestId('task').nth(1)).toContainText('09:45');
   await page.getByTestId('task').nth(1).getByRole('button', { expanded: false }).click();
   await expect(page.getByTestId('task').nth(1)).toContainText('моя заметка');
   await page.getByTestId('task').nth(1).getByRole('button', { name: 'Изменить' }).click();
@@ -95,15 +102,16 @@ test('done, undo, skip, move, note, edit history and persistence', async ({ page
 test('swipe marks a task', async ({ page }) => {
   await onboard(page);
   await confirmInstruction(page, 'i1');
-  const t = page.getByTestId('task').first();
-  await t.scrollIntoViewIfNeeded();
+  await confirmInstruction(page, 'i4');
+  const t = page.getByTestId('task').nth(1);
+  // The middle of the screen: at the bottom the row would lie under the tabs.
+  await t.evaluate((e) => e.scrollIntoView({ block: 'center' }));
   const b = (await t.boundingBox())!;
   await page.mouse.move(b.x + 100, b.y + 40);
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) await page.mouse.move(b.x + 100 + i * 20, b.y + 40);
   await page.mouse.up();
-  await page.getByRole('button', { name: 'Утро: всё отмечено' }).click();
-  await expect(t).toContainText('Сделано в');
+  await expect(page.getByRole('img', { name: 'Выполнено 1 из 2' })).toBeVisible();
 });
 
 test('preparation, timer and interval between products', async ({ page }) => {
@@ -153,8 +161,6 @@ test('pausing and cancelling removes tasks but keeps history', async ({ page }) 
   await page.getByRole('dialog').getByRole('button', { name: 'Приостановить' }).click();
   await expect(page.getByText('Приостановлено').first()).toBeVisible();
   await tab(page, 'Сегодня');
-  // A fully marked section opens collapsed.
-  await page.getByRole('button', { name: 'Утро: всё отмечено' }).click();
   await expect(page.getByTestId('task')).toHaveCount(1);
   await expect(page.getByRole('img', { name: 'Выполнено 1 из 1' })).toBeVisible();
 });
@@ -165,7 +171,9 @@ test('in-app reminder appears, snoozes and returns', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-06-10T08:58:00+02:00'));
   await onboard(page);
   await confirmInstruction(page, 'i1', { slots: [{ period: 'Утро', time: '09:00' }] });
-  const banner = page.getByRole('alert').filter({ hasText: 'Запланированное время приёма' });
+  // «Сегодня» shows the intake itself, the banner is for the other screens.
+  await open(page, '/settings');
+  const banner = page.getByRole('alert').filter({ hasText: 'Время приёма, 09:00' });
   await expect(banner).toHaveCount(0);
   await at('09:01');
   await expect(banner).toBeVisible();
@@ -173,14 +181,14 @@ test('in-app reminder appears, snoozes and returns', async ({ page }) => {
   await expect(banner).toHaveCount(0);
   await at('09:12');
   await expect(banner).toBeVisible();
-  await banner.getByRole('button', { name: 'Выполнено' }).click();
+  await banner.getByRole('button', { name: 'Готово' }).click();
   await expect(banner).toHaveCount(0);
 });
 
 test('product photos can be added, promoted and removed', async ({ page }) => {
   await onboard(page, false);
   await open(page, '/product/boswellia');
-  await page.getByText('О средстве', { exact: true }).click();
+  await page.locator('summary').filter({ hasText: /^Состав$/ }).click();
   await expect(page.getByText('Saffron — шафран')).toBeVisible();
   await open(page, '/product/stimullife');
   await expect(page.getByText('Фотографии упаковки пока нет')).toBeVisible();

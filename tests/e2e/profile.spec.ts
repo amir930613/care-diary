@@ -16,7 +16,7 @@ test('an adult gets products, pictures and a plan without any file', async ({ pa
   await expect(row(page, 'SHIELD').getByRole('checkbox')).toBeChecked();
   await expect(row(page, 'APICOLONIZER').getByRole('checkbox')).not.toBeChecked();
   expect(await page.locator('input[type=file]').count()).toBe(0);
-  await open(page, '/products');
+  await open(page, '/catalog');
   await expect(page.getByRole('button', { name: /STIMULLIFE/ })).toBeVisible();
   await expect(page.getByText('Неопознанное средство')).toHaveCount(0);
   await expect(page.getByText('Рукописная схема')).toHaveCount(0);
@@ -45,7 +45,7 @@ test('the built-in catalogue keeps the records, pictures and texts of the user',
   }), change);
   await db(true);
   await page.reload();
-  await expect.poll(() => db(false)).toEqual({ catalog: 1, text: 'моя правка', photos: ['mine'], sources: 5, status: 'confirmed' });
+  await expect.poll(() => db(false)).toEqual({ catalog: 2, text: 'моя правка', photos: ['mine'], sources: 5, status: 'confirmed' });
   await tab(page, 'Сегодня');
   await expect(page.getByTestId('task')).toHaveCount(1);
 });
@@ -160,16 +160,17 @@ test('everything of one time of day and the wellbeing take one tap each', async 
   await onboard(page);
   await confirmInstruction(page, 'i1');
   await confirmInstruction(page, 'i4');
-  await page.getByRole('button', { name: 'Отметить всё: 2' }).click();
+  await page.getByRole('button', { name: 'Отметить все 2' }).click();
   await expect(page.getByRole('img', { name: 'Выполнено 2 из 2' })).toBeVisible();
   await page.getByRole('status').getByRole('button', { name: 'Отменить' }).click();
   await expect(page.getByRole('img', { name: 'Выполнено 0 из 2' })).toBeVisible();
-  await page.getByRole('button', { name: 'Хорошо' }).click();
-  await expect(page.getByRole('button', { name: 'Хорошо' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Отлично' }).click();
-  await expect(page.getByRole('button', { name: 'Отлично' })).toHaveAttribute('aria-pressed', 'true');
-  await open(page, '/journal');
-  await expect(page.getByRole('button', { name: /^Отлично/ })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Записать', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Самочувствие/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Хорошо' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Сохранить' }).click();
+  await expect(page.getByText('Записано')).toBeVisible();
+  await open(page, '/health/feel');
+  await expect(page.getByRole('main').getByText('Хорошо').first()).toBeVisible();
 });
 
 test('an adult adds a product without a recommendation as an own entry', async ({ page }) => {
@@ -227,6 +228,6 @@ test('records from before profiles stay in place', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Для кого дневник?' })).toBeVisible();
   await expect(page.getByLabel('Имя')).toHaveValue('Тест');
-  await fillProfile(page);
+  await fillProfile(page, { old: true });
   await expect(page.getByTestId('task')).toHaveCount(1);
 });

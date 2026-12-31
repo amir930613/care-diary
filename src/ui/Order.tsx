@@ -13,7 +13,7 @@ export function OrderBlock({ p, link = true }: { p: Product; link?: boolean }) {
   const { toast, fail } = useFeedback();
   const o = orderFor(p), listed = Boolean(p.stock.inShoppingList);
   const toggle = async () => { try { await setShopping(p, !listed); toast(listed ? 'Убрано из списка покупок' : 'Добавлено в список покупок'); } catch (e) { fail(e); } };
-  const cls = 'press flex min-h-[52px] items-center justify-center gap-2.5 rounded-card px-4 text-center font-semibold';
+  const cls = 'press flex min-h-[52px] items-center justify-center gap-2.5 rounded-full px-4 text-center font-semibold';
   return (
     <section aria-label="Заказ" className="grid gap-2.5">
       {link && o.kind === 'same' && <><a href={o.url} target="_blank" rel="noopener noreferrer" className={`${cls} bg-green text-on-green`}><ExternalLink size={19} aria-hidden />Заказать на {o.host}</a>

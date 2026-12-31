@@ -1,0 +1,98 @@
+import { beforeEach, expect, test, vi } from 'vitest';
+import { requestAct, runAct, TASK_ID } from '../../src/lib/act';
+import { setInstructionStatus, writeLog } from '../../src/lib/actions';
+import { db } from '../../src/lib/db';
+import { shiftDate, toDateKey, toTimeKey } from '../../src/lib/format';
+import { prefs } from '../../src/lib/prefs';
+import { saveQuestion } from '../../src/lib/question';
+import { importRegimen } from '../../src/lib/regimen';
+import { mayAskReview } from '../../src/lib/review';
+import { buildDay } from '../../src/lib/schedule';
+import { search } from '../../src/lib/search';
+import { shiftSummary } from '../../src/lib/summary';
+import type { Instruction, TaskLog, TrackRecord } from '../../src/lib/types';
+import { offsetOf, shiftTimes, zoneChange } from '../../src/lib/zone';
+import { confirmed, regimen } from './fixtures';
+
+const store = new Map<string, string>();
+vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+vi.stubGlobal('window', new EventTarget());
+vi.stubGlobal('navigator', {});
+const today = toDateKey(new Date());
+const day = async () => { const [instructions, versions, logs] = await Promise.all([db.instructions.toArray(), db.versions.toArray(), db.logs.toArray()]); const { getSettings } = await import('../../src/lib/db'); return buildDay(today, { instructions, versions, settings: await getSettings() }, logs, new Date()); };
+beforeEach(async () => { await db.delete(); await db.open(); prefs.set('act', null); });
+const seed = async () => { await importRegimen(regimen(), db); await setInstructionStatus('i1', 'confirmed', confirmed({ startDate: today }), db); };
+
+test('a button of a notification marks an intake once', async () => {
+  await seed();
+  const [a] = await day();
+  const { activeProfile } = await import('../../src/lib/db');
+  prefs.set('act', { action: 'done', tasks: [a!.id], profile: activeProfile, at: Date.now() });
+  expect(await runAct()).toBe('Отмечено: 1 приём');
+  const before = await db.logs.get(a!.id);
+  prefs.set('act', { action: 'done', tasks: [a!.id], profile: activeProfile, at: Date.now() });
+  expect(await runAct()).toBe('Это уже отмечено раньше');
+  expect(await db.logs.get(a!.id)).toEqual(before);
+  expect(await runAct()).toBeUndefined();
+  prefs.set('act', { action: 'done', tasks: [(await day())[1]!.id], profile: activeProfile, at: Date.now() - 13 * 3600_000 });
+  expect(await runAct()).toBeUndefined();
+  expect(await db.logs.count()).toBe(1);
+});
+test('only identifiers of intakes are accepted from outside', () => {
+  expect(TASK_ID.test('2026-01-01|i1|a')).toBe(true);
+  for (const t of ['', 'x', '2026-01-01|i1', '2026-01-01|i1|a|b']) expect(TASK_ID.test(t)).toBe(false);
+  requestAct({ action: 'done', tasks: ['x'], profile: 'main' });
+  expect(prefs.get('act', null)).toBeNull();
+});
+test('a new time zone is noticed and the home rhythm can be kept', () => {
+  const now = new Date('2026-06-10T10:00:00Z');
+  expect(offsetOf('Europe/Moscow', now)).toBe(180);
+  expect(offsetOf('Asia/Kolkata', now)).toBe(330);
+  expect(zoneChange({ timeZone: 'Europe/Moscow' }, now, 'Europe/Moscow')).toBeUndefined();
+  expect(zoneChange({ timeZone: 'Europe/Moscow' }, now, 'Europe/Istanbul')).toBeUndefined();
+  expect(zoneChange({ timeZone: 'Europe/Moscow' }, now, 'Asia/Dubai')?.diff).toBe(60);
+  expect(zoneChange({ timeZone: 'нет такого' }, now, 'Asia/Dubai')).toBeUndefined();
+  const s = { periodTimes: { morning: '08:00', afternoon: '13:00', evening: '20:00' } };
+  const i = { reminder: { enabled: true, times: { a: '08:30' } }, confirmed: confirmed() } as unknown as Instruction;
+  const r = shiftTimes(s, [i], 60)!;
+  expect([r.periodTimes.evening, r.instructions[0]!.reminder.times.a, r.instructions[0]!.confirmed!.slots[0]!.time, r.instructions[0]!.confirmed!.slots[1]!.time]).toEqual(['21:00', '09:30', '10:00', undefined]);
+  expect(i.confirmed!.slots[0]!.time).toBe('09:00');
+  expect(shiftTimes(s, [i], 300)).toBeUndefined();
+});
+const rec = (p: Partial<TrackRecord>): TrackRecord => ({ id: String(Math.random()), kind: 'feel', date: today, at: new Date().toISOString(), createdAt: '', updatedAt: '', ...p } as TrackRecord);
+test('an opinion is asked rarely and never after a bad week', () => {
+  const week = Array.from({ length: 7 }, (_, i) => ({ status: 'done', date: shiftDate('2026-06-10', -1 - i) }) as TaskLog);
+  const o = { today: '2026-06-10', child: false, last: '', week, records: [] as TrackRecord[], unmarked: false };
+  expect(mayAskReview(o)).toBe(true);
+  expect(mayAskReview({ ...o, last: '2026-05-01' })).toBe(false);
+  expect(mayAskReview({ ...o, last: '2026-01-01' })).toBe(true);
+  expect(mayAskReview({ ...o, child: true })).toBe(false);
+  expect(mayAskReview({ ...o, unmarked: true })).toBe(false);
+  expect(mayAskReview({ ...o, week: week.slice(1) })).toBe(false);
+  expect(mayAskReview({ ...o, week: [...week, { status: 'skipped', date: '2026-06-09' } as TaskLog] })).toBe(false);
+  expect(mayAskReview({ ...o, records: [rec({ value: 2 })] })).toBe(false);
+  expect(mayAskReview({ ...o, records: [rec({ kind: 'symptom', value: 1 })] })).toBe(false);
+});
+test('search finds notes, questions and records, whatever the letter ё', async () => {
+  await seed();
+  const [a] = await day();
+  await writeLog(a!, { status: 'skipped', reason: 'Забыли', note: 'Ещё спала' });
+  await saveQuestion('Можно ли сократить курс?');
+  await db.records.add(rec({ id: 'r', kind: 'symptom', name: 'Кашель', value: 3 }));
+  expect((await search('еще')).map((f) => f.to)).toEqual([`/day/${today}`]);
+  expect((await search('сократить курс'))).toHaveLength(1);
+  expect((await search('кашель'))[0]?.to).toBe('/record/r');
+  expect(await search('такого нет')).toEqual([]);
+});
+test('the summary for the second parent holds what happened and what is left', async () => {
+  await seed();
+  const t = await day();
+  await writeLog(t[0]!, { status: 'done' });
+  const text = shiftSummary('Соня', today, await day(), [rec({ kind: 'sleep', at: `${today}T06:00:00.000Z`, open: true }), rec({ kind: 'diaper', wet: true })], new Date());
+  expect(text).toContain('Соня');
+  expect(text).toContain('Сейчас спит');
+  expect(text).toContain('Подгузники: 1');
+  expect(text).toContain('Уже дали:');
+  expect(shiftSummary('Соня', today, [], [], new Date())).toContain('Сегодня записей ещё нет.');
+  expect(toTimeKey(new Date())).toMatch(/^\d\d:\d\d$/);
+});

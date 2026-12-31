@@ -9,15 +9,15 @@ test.beforeEach(async ({ page }) => { await page.addInitScript(() => { Object.de
 
 test('all tabs and secondary screens open without overflow', async ({ page }) => {
   await onboard(page);
-  for (const [t, h] of [['Средства', 'Средства'], ['История', 'История'], ['Ещё', 'Ещё'], ['Сегодня', 'Сегодня']] as const) { await tab(page, t); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
-  for (const p of ['inventory', 'prep', 'sources', 'stats', 'report', 'journal/charts', 'journal/new', 'reminders', 'backup', 'install', 'about', 'import', 'body', 'plan', 'profiles', 'profile', 'verify/i4', 'add/optik', 'journal', 'instruction/i2', 'nope']) {
+  for (const [t, h] of [['Средства', 'Средства'], ['Здоровье', 'Здоровье'], ['Ещё', 'Ещё'], ['Сегодня', 'Сегодня']] as const) { await tab(page, t); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
+  for (const p of ['inventory', 'shopping', 'catalog', 'calendar', 'help', 'help/missed', 'ask', 'request?topic=app', 'check', 'health/add', 'health/temp', 'health/sleep', 'health/nope', 'record/nope', 'danger', 'prep', 'sources', 'stats', 'report', 'journal/charts', 'journal/new', 'reminders', 'backup', 'install', 'about', 'import', 'body', 'plan', 'profiles', 'profile', 'verify/i4', 'add/optik', 'journal', 'instruction/i2', 'nope']) {
     await open(page, `/${p}`);
     await expect(page.getByRole('heading').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), p).toBeLessThanOrEqual(0);
   }
-  await tab(page, 'Средства');
+  await open(page, '/catalog');
   await expect(page.locator('[data-testid=catalogue] button')).toHaveCount(14);
-  for (let i = 0; i < 14; i++) { await tab(page, 'Средства'); await page.getByTestId('catalogue').getByRole('button').nth(i).click(); await expect(page.getByRole('heading', { name: 'О средстве' })).toBeVisible(); }
+  for (let i = 0; i < 14; i++) { await open(page, '/catalog'); await page.getByTestId('catalogue').getByRole('button').nth(i).click(); await expect(page.getByText('Мой отзыв', { exact: true })).toBeVisible(); }
 });
 
 test('journal entry is saved automatically, charted, edited and deleted', async ({ page }) => {
@@ -46,15 +46,24 @@ test('inventory and shopping list', async ({ page }) => {
   await onboard(page, false);
   await open(page, '/inventory');
   await page.getByRole('button', { name: /^SHIELD/ }).click();
+  await page.getByText('Считать упаковки, граммы или миллилитры').click();
   await page.getByLabel('Количество', { exact: true }).fill('1,5');
   await page.getByLabel('Единица').fill('уп.');
   await page.getByLabel('Предупредить, когда останется').fill('2');
   await page.getByRole('button', { name: 'Сохранить' }).click();
   await expect(page.getByText('Заканчивается: 1,5 уп.')).toBeVisible();
   await page.getByRole('button', { name: 'В список покупок: SHIELD' }).click();
-  await expect(page.getByText('Куплено')).toBeVisible();
-  await tab(page, 'Сегодня');
-  await expect(page.getByText('Заканчивается: 1,5 уп.')).toBeVisible();
+  await open(page, '/shopping');
+  // A child's profile has no shop link while the doctor has not allowed the product.
+  await expect(page.getByRole('button', { name: 'На сайт' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Заказано' }).click();
+  await expect(page.getByText(/^Заказано \d/)).toBeVisible();
+  await page.getByRole('button', { name: 'Получено' }).click();
+  await page.getByLabel('Сколько упаковок').fill('2');
+  await page.getByRole('button', { name: 'Пополнить запас' }).click();
+  await expect(page.getByText('Список пуст')).toBeVisible();
+  await open(page, '/inventory');
+  await expect(page.getByText('3,5 уп.')).toBeVisible();
 });
 
 test('statistics count confirmed tasks', async ({ page }) => {
@@ -137,7 +146,7 @@ test('works offline and makes no external requests', async ({ page, context }) =
   await page.reload();
   await page.getByRole('button', { name: /^Отметить выполненным: A/ }).click();
   await expect(page.getByRole('img', { name: 'Выполнено 1 из 1' })).toBeVisible();
-  for (const [p, h] of [['/stats', 'Статистика'], ['/journal', 'Самочувствие'], ['/body', 'Карта тела']] as const) { await open(page, p); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
+  for (const [p, h] of [['/stats', 'Статистика'], ['/journal', 'Подробные записи'], ['/body', 'Карта тела']] as const) { await open(page, p); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
   await open(page, '/report');
   const pdf = await saved(page, () => page.getByRole('button', { name: 'Скачать PDF' }).click());
   expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');

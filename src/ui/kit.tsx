@@ -9,22 +9,22 @@ export const cx = (...c: (string | false | null | undefined)[]): string => c.fil
 type Variant = 'primary' | 'secondary' | 'outline' | 'quiet' | 'danger';
 const VARIANT: Record<Variant, string> = {
   primary: 'bg-green text-on-green',
-  secondary: 'bg-mist text-green',
-  outline: 'border border-edge bg-surface text-ink',
+  secondary: 'border-[1.5px] border-green text-green',
+  outline: 'border-[1.5px] border-green text-green',
   quiet: 'text-green',
   danger: 'bg-red-bg text-red',
 };
 export function Button({ variant = 'primary', icon: Icon, className, children, small, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; icon?: LucideIcon; small?: boolean }) {
   return (
-    <button type="button" {...p} className={cx('inline-flex items-center justify-center gap-2 font-semibold press disabled:pointer-events-none disabled:opacity-45',
-      small ? 'min-h-12 rounded-2xl px-3.5 text-sm' : 'min-h-[52px] rounded-2xl px-5 text-base', VARIANT[variant], className)}>
+    <button type="button" {...p} className={cx('inline-flex items-center justify-center gap-2 font-bold press disabled:pointer-events-none disabled:opacity-45',
+      small ? 'min-h-12 rounded-full px-4 text-[15px]' : 'min-h-[54px] rounded-full px-6 text-[17px]', VARIANT[variant], className)}>
       {Icon && <Icon size={small ? 17 : 19} strokeWidth={2} aria-hidden />}{children}
     </button>
   );
 }
 export function IconButton({ icon: Icon, label, className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon; label: string }) {
   return (
-    <button type="button" aria-label={label} title={label} {...p} className={cx('press grid size-12 shrink-0 place-items-center rounded-card text-green disabled:opacity-35', className)}>
+    <button type="button" aria-label={label} title={label} {...p} className={cx('press grid size-12 shrink-0 place-items-center rounded-full text-green disabled:opacity-35', className)}>
       <Icon size={21} strokeWidth={1.9} aria-hidden />
     </button>
   );
@@ -62,19 +62,22 @@ export function Page({ title, fallback, action, children, onBack, footer, help }
 /** Secondary details stay closed until someone needs them. */
 export const Fold = ({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) => (
   <details className="group mt-3 rounded-card bg-surface shadow-card" open={open || undefined}>
-    <summary className="flex min-h-14 items-center gap-3 px-4"><h2 className="flex-1 font-medium">{title}</h2><ChevronDown size={19} aria-hidden className="text-faint transition-transform duration-200 group-open:rotate-180" /></summary>
+    <summary className="flex min-h-14 items-center gap-3 px-4"><h2 className="flex-1 font-semibold text-ink">{title}</h2><ChevronDown size={19} aria-hidden className="text-faint transition-transform duration-200 group-open:rotate-180" /></summary>
     <div className="px-4 pb-4">{children}</div>
   </details>
 );
 export function TabHeader({ title, sub, action, children, flush }: { title: string; sub?: ReactNode; action?: ReactNode; children?: ReactNode; /** The next block touches the band. */ flush?: boolean }) {
   return (
-    <header className={cx('bar -mx-4 px-5 pt-safe sm:-mx-6 sm:px-7', !flush && 'mb-5', !children && 'pb-5')}>
+    <header className={cx('bar -mx-4 px-5 pt-safe sm:-mx-6 sm:px-7', flush ? 'pb-[74px]' : 'mb-5', !flush && !children && 'pb-5')}>
       <div className="flex items-end justify-between gap-3"><div className="min-w-0 pt-3"><h1 tabIndex={-1} className="text-2xl leading-tight font-semibold">{title}</h1>{sub && <p className="mt-0.5 text-soft">{sub}</p>}</div>
       {action}</div>
       {children}
     </header>
   );
 }
+
+/** The main card of a screen lies half on the dark band. */
+export const Lift = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cx('relative -mt-[58px] rounded-card bg-lift p-4 shadow-card', className)}>{children}</div>;
 
 export const List = ({ children, className }: { children: ReactNode; className?: string }) => (
   <div className={cx('divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card', className)}>{children}</div>
@@ -117,7 +120,7 @@ export function Switch({ checked, onChange, label, sub, disabled }: { checked: b
       <span className="min-w-0 flex-1"><span className="block font-medium">{label}</span>{sub && <span className="block text-sm text-soft">{sub}</span>}</span>
       <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span aria-hidden className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-green', checked ? 'bg-green' : 'bg-faint/45')}>
-        <span className={cx('absolute top-[2px] left-[2px] size-[27px] rounded-full bg-surface shadow-md transition-transform duration-200', checked && 'translate-x-5')} />
+        <span className={cx('absolute top-[2px] left-[2px] size-[27px] rounded-full bg-white shadow-md transition-transform dark:bg-[#0e1a17] duration-200', checked && 'translate-x-5')} />
       </span>
     </label>
   );
@@ -125,10 +128,10 @@ export function Switch({ checked, onChange, label, sub, disabled }: { checked: b
 
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-2xl bg-sunken p-1">
+    <div role="radiogroup" aria-label={label} className="flex rounded-full bg-sunken p-1">
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={cx('min-h-12 flex-1 rounded-xl px-2 text-sm font-medium transition-colors', o.value === value ? 'bg-surface text-green shadow-sm dark:bg-mist' : 'text-soft')}>{o.label}</button>
+          className={cx('min-h-12 flex-1 rounded-full px-1.5 text-sm font-medium transition-colors', o.value === value ? 'bg-surface font-bold text-green shadow-card dark:bg-mist dark:text-on-mist' : 'text-soft')}>{o.label}</button>
       ))}
     </div>
   );
@@ -136,7 +139,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
 export function Chip({ on, onClick, children, disabled }: { on: boolean; onClick: () => void; children: ReactNode; disabled?: boolean }) {
   return (
     <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}
-      className={cx('press min-h-12 rounded-2xl border px-4 text-sm font-medium disabled:opacity-45', on ? 'border-green bg-mist text-green' : 'border-edge bg-surface text-ink')}>{children}</button>
+      className={cx('press min-h-12 rounded-full border px-4 text-[15px] font-medium disabled:opacity-45', on ? 'border-transparent bg-mist font-bold text-on-mist' : 'border-edge bg-surface text-ink')}>{children}</button>
   );
 }
 
@@ -155,9 +158,9 @@ export function Stepper({ value, onChange, step, min, max, label, suffix, start 
   );
 }
 
-const STATUS_STYLE: Record<InstructionStatus, string> = { needs: 'bg-clay-bg text-clay', confirmed: 'bg-mist text-green', paused: 'bg-beige text-ink', cancelled: 'bg-sunken text-soft' };
+const STATUS_STYLE: Record<InstructionStatus, string> = { needs: 'bg-clay-bg text-clay', confirmed: 'bg-mist text-on-mist', paused: 'bg-beige text-ink', cancelled: 'bg-sunken text-soft' };
 export const StatusBadge = ({ status }: { status: InstructionStatus }) => (
-  <span className={cx('inline-flex items-center rounded-xl px-2.5 py-1 text-xs leading-none font-medium', STATUS_STYLE[status])}>{STATUS_LABEL[status]}</span>
+  <span className={cx('inline-flex items-center rounded-full px-2.5 py-1 text-xs leading-none font-medium', STATUS_STYLE[status])}>{STATUS_LABEL[status]}</span>
 );
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -222,13 +225,13 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 export function Empty({ icon: Icon, title, text, action }: { icon: LucideIcon; title: string; text: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center">
-      <span className="mb-4 grid size-16 place-items-center rounded-card bg-mist text-green"><Icon size={27} strokeWidth={1.6} aria-hidden /></span>
+      <span className="mb-4 grid size-16 place-items-center rounded-full bg-mist text-on-mist"><Icon size={27} strokeWidth={1.6} aria-hidden /></span>
       <h2 className="text-lg font-semibold">{title}</h2><p className="mt-1.5 max-w-[34ch] text-soft">{text}</p>{action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
 export const Notice = ({ icon: Icon, children, tone = 'clay' }: { icon?: LucideIcon; children: ReactNode; tone?: 'clay' | 'red' | 'mist' }) => (
-  <div className={cx('flex gap-3 rounded-2xl px-4 py-3.5 text-sm', tone === 'clay' ? 'bg-clay-bg text-clay' : tone === 'red' ? 'bg-red-bg text-red' : 'bg-mist text-green')}>
+  <div className={cx('flex gap-3 rounded-2xl px-4 py-3.5 text-sm', tone === 'clay' ? 'bg-clay-bg text-clay' : tone === 'red' ? 'bg-red-bg text-red' : 'bg-mist text-on-mist')}>
     {Icon && <Icon size={19} strokeWidth={1.9} className="mt-px shrink-0" aria-hidden />}<div className="min-w-0 flex-1">{children}</div>
   </div>
 );

@@ -1,0 +1,71 @@
+import { expect, test, type Page } from '@playwright/test';
+import { confirmInstruction, onboard, open } from './helpers';
+
+test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e; }); });
+const ROUTES = ['today', 'health', 'health/add', 'health/temp', 'health/water', 'health/sleep', 'calendar', 'journal', 'journal/new', 'report', 'ask', 'search', 'stats', 'body', 'products', 'catalog', 'inventory', 'shopping', 'product/shield', 'product/shield/edit', 'product/nigari', 'instruction/i1', 'edit/i1', 'plan', 'prep', 'profiles', 'profile', 'settings', 'reminders', 'check', 'backup', 'install', 'about', 'help', 'help/missed', 'request', 'request?topic=app', 'danger'];
+
+/** Measures what a person would trip over: overflow, small text, small targets, nameless buttons, weak contrast. */
+const measure = (page: Page) => page.evaluate(() => {
+  const out: string[] = [];
+  const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  const rgba = (s: string): number[] => { c.clearRect(0, 0, 1, 1); c.fillStyle = s; c.fillRect(0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; return [d[0]!, d[1]!, d[2]!, d[3]! / 255]; };
+  const over = (f: number[], b: number[]): number[] => [0, 1, 2].map((i) => f[i]! * f[3]! + b[i]! * (1 - f[3]!)).concat(1);
+  const lum = (x: number[]) => { const [r, g, b] = x.slice(0, 3).map((v) => { const n = v / 255; return n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+  const ground = (e: Element): number[] => { const l: number[][] = []; for (let n: Element | null = e; n; n = n.parentElement) { const b = rgba(getComputedStyle(n).backgroundColor); if (b[3]! > 0) l.push(b); if (b[3] === 1) break; } return l.reverse().reduce((a, b) => over(b, a), [255, 255, 255, 1]); };
+  const seen = (e: Element) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && Number(s.opacity) > 0 && !e.closest('.sr-only,[aria-hidden=true],details:not([open]) > :not(summary)'); };
+  const wide = document.documentElement.scrollWidth - innerWidth;
+  if (wide > 0) out.push(`overflow ${wide}px`);
+  const walk = document.createTreeWalker(document.querySelector('#root')!, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const e = n.parentElement!, t = n.textContent!.trim();
+    if (!t || !seen(e) || e.closest('svg,button:disabled,[aria-disabled=true]')) continue;
+    const s = getComputedStyle(e), size = parseFloat(s.fontSize), bg = ground(e), fg = over(rgba(s.color), bg), a = lum(fg), b = lum(bg), k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (size < 13) out.push(`text ${size}px «${t.slice(0, 30)}»`);
+    if (k < (size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700) ? 3 : 4.5)) out.push(`contrast ${k.toFixed(2)} «${t.slice(0, 30)}»`);
+  }
+  for (const e of document.querySelectorAll('button,a[href],input,select,textarea,summary,[role=radio],[role=switch]')) {
+    if (!seen(e)) continue;
+    const box = e.matches('input[type=checkbox],input[type=radio],input[type=file]') ? e.closest('label') ?? e : e, r = box.getBoundingClientRect(), name = e.getAttribute('aria-label') ?? (e as HTMLElement).innerText ?? '';
+    if (e.matches('button,a') && !name.trim() && !e.getAttribute('aria-labelledby')) out.push(`nameless ${e.outerHTML.slice(0, 80)}`);
+    // A link inside a sentence may be lower, as everywhere on the web.
+    if (e.matches('a') && getComputedStyle(e).display.startsWith('inline') && e.closest('p')) continue;
+    if (r.height < 47.5 || r.width < 40) out.push(`target ${Math.round(r.width)}×${Math.round(r.height)} «${(name || e.getAttribute('type') || e.tagName).slice(0, 30)}»`);
+  }
+  return [...new Set(out)];
+});
+async function look(page: Page): Promise<Record<string, string[]>> {
+  const bad: Record<string, string[]> = {};
+  for (const r of ROUTES) {
+    await open(page, `/${r}`);
+    await expect(page.locator('main h1, main h2').first()).toBeVisible();
+    await page.waitForTimeout(320);
+    const l = await measure(page);
+    if (l.length) bad[r] = l;
+  }
+  return bad;
+}
+const seed = async (page: Page) => {
+  await onboard(page, true, { birth: '1990-05-10' });
+  await confirmInstruction(page, 'i1');
+  await confirmInstruction(page, 'i5', { regions: ['Шея'], slots: [{ period: 'Вечер', time: '21:00' }] });
+  await page.evaluate(() => new Promise<void>((done, fail) => {
+    const o = indexedDB.open('care-diary'); o.onerror = fail;
+    o.onsuccess = () => {
+      const t = o.result.transaction('records', 'readwrite'), s = t.objectStore('records');
+      for (let i = 0; i < 6; i++) { const d = new Date(Date.now() - i * 864e5 - 6e4), at = d.toISOString(), date = d.toLocaleDateString('sv'); for (const [kind, value] of [['temp', 36.6 + i / 10], ['feel', 1 + (i % 5)], ['water', 250]] as const) s.put({ id: `${kind}${i}`, kind, value, at, date, createdAt: at, updatedAt: at }); }
+      t.oncomplete = () => { o.result.close(); done(); }; t.onerror = fail;
+    };
+  }));
+};
+for (const theme of ['light', 'dark'] as const) test(`every screen is readable and easy to hit, ${theme}`, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: theme });
+  await seed(page);
+  expect(await look(page)).toEqual({});
+});
+test('text at 200% stays inside the screen', async ({ page }) => {
+  await seed(page);
+  await page.addStyleTag({ content: 'html{font-size:200%}' });
+  const bad: Record<string, number> = {};
+  for (const r of ROUTES) { await open(page, `/${r}`); await expect(page.locator('main h1, main h2').first()).toBeVisible(); await page.waitForTimeout(200); const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 0) bad[r] = w; }
+  expect(bad).toEqual({});
+});

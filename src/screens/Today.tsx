@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { db, patchSettings } from '../lib/db';
 import { countOf, fmtDay, fmtTime, fmtWeekday, toDateKey, toTimeKey } from '../lib/format';
 import { PERIOD_LABEL } from '../lib/labels';
-import { ageInMonths, needsDoctor } from '../lib/person';
+import { ageInMonths, isChild, needsDoctor } from '../lib/person';
 import { go } from '../lib/router';
 import { groupMarks, groupTasks, totals, type Task, type TaskGroup } from '../lib/schedule';
 import { shareText } from '../lib/share';
@@ -18,7 +18,7 @@ import { DEFAULT_VOLUMES, she } from '../ui/EntryForms';
 import { useFeedback } from '../ui/feedback';
 import { Hint } from '../ui/Hint';
 import { useDay, useNow, useProducts, useRegimen, useStock, useSummaries, type Regimen, type Summaries } from '../ui/hooks';
-import { Button, cx, IconButton, Sheet } from '../ui/kit';
+import { Button, cx, IconButton, Lift, Sheet } from '../ui/kit';
 import { useAttention } from '../ui/attention';
 import { ProductThumbs } from '../ui/photos';
 import { Ribbon, ribbonMarks } from '../ui/Ribbon';
@@ -48,22 +48,22 @@ export function Today() {
 
   return (
     <>
-      <header className="bar -mx-4 px-5 pt-safe pb-5 sm:-mx-6 sm:px-7">
-        <p className="pt-2 text-[13px] text-soft">{fmtWeekday(today)}, {fmtDay(today)}</p>
+      <header className="bar -mx-4 px-5 pt-safe pb-[74px] sm:-mx-6 sm:px-7">
+        <p className="pt-2 text-sm text-soft first-letter:uppercase">{fmtWeekday(today)}, {fmtDay(today)}</p>
         <div className="-mr-3 flex items-center justify-between gap-2">
           <h1 tabIndex={-1} className="min-w-0"><span className="sr-only">Сегодня: </span>
-            <button type="button" onClick={() => go('/profiles')} aria-label={`Профиль: ${s.personName ?? 'без имени'}`} className="press flex min-h-12 max-w-full items-center gap-2 text-left text-[30px] leading-none font-semibold"><span className="truncate pb-1">{s.personName}</span><ChevronDown size={22} strokeWidth={1.8} className="shrink-0 text-soft" aria-hidden /></button></h1>
-          <IconButton icon={Bell} label="Напоминания" className="text-soft!" onClick={() => go('/reminders')} />
+            <button type="button" onClick={() => go('/profiles')} aria-label={`Профиль: ${s.personName ?? 'без имени'}`} className="press flex min-h-12 max-w-full items-center gap-2 text-left text-2xl leading-tight font-bold"><span className="min-w-0 text-balance break-words">{hello(s, today, now)}</span><ChevronDown size={22} strokeWidth={1.8} className="shrink-0 text-soft" aria-hidden /></button></h1>
+          <IconButton icon={Bell} label="Напоминания" className="text-ink!" onClick={() => go('/reminders')} />
         </div>
         {(t.total > 0 || list.some((r) => r.kind === 'sleep')) && <Ribbon marks={ribbonMarks(tasks, now)} sleep={list.filter((r) => r.kind === 'sleep')} now={now} done={t.done} total={t.total} />}
       </header>
 
-      <ZoneCard reg={reg} now={now} />
       {sleeping && <Asleep r={sleeping} s={s} />}
-      {hero ? <Band><HeroTask key={hero.id} task={hero} now={now} /></Band>
+      <div className={sleeping ? '[&>*]:mt-3' : undefined}>{hero ? <Band><HeroTask key={hero.id} task={hero} now={now} /></Band>
         : t.total > 0 ? <Band><AllDone tasks={tasks} /></Band>
           : !used ? <Band><Start doctor={needsDoctor(s, today)} /></Band>
-            : <Band><NothingToday reg={reg} today={today} /></Band>}
+            : <Band><NothingToday reg={reg} today={today} /></Band>}</div>
+      <ZoneCard reg={reg} now={now} />
 
       {t.total > 0 && <Hint id="ribbon">Наверху лента дня. Каждый кружок это время приёма, зелёный значит «сделано».</Hint>}
       {groups.map((g) => <Group key={g.key} g={g} hero={hero} mark={marks[g.key]} now={now} />)}
@@ -76,8 +76,14 @@ export function Today() {
   );
 }
 
-/** Full-width light ground under the header: the one thing that matters now. */
-const Band = ({ children }: { children: ReactNode }) => <div className="-mx-4 bg-surface px-5 pt-5 pb-3 sm:-mx-6 sm:px-7">{children}</div>;
+/** An adult is greeted; a child's profile simply shows whose day it is. */
+function hello(s: Settings, today: string, now: Date): string {
+  const name = s.personName ?? 'Без имени', h = now.getHours();
+  if (!s.personBirthDate || isChild(s.personBirthDate, today)) return name;
+  return `${h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'}, ${name}`;
+}
+/** The one thing that matters now. */
+const Band = ({ children }: { children: ReactNode }) => <Lift className="pb-2">{children}</Lift>;
 const Title = ({ children, side }: { children: ReactNode; side?: ReactNode }) => <div className="flex min-h-12 items-center justify-between gap-3"><h2 className="text-xl font-semibold">{children}</h2>{side}</div>;
 
 function Group({ g, hero, mark, now }: { g: TaskGroup; hero?: Task; mark?: 'now' | 'late' | 'next'; now: Date }) {
@@ -90,12 +96,12 @@ function Group({ g, hero, mark, now }: { g: TaskGroup; hero?: Task; mark?: 'now'
   const due = mark === 'now' || mark === 'late' || Boolean(mine);
   const time = [...new Set(g.tasks.map((t) => t.time))];
   if (!waiting.length && !shown && hero) {
-    return <section className="mt-5 border-b border-line"><button type="button" aria-expanded={false} onClick={() => setShown(true)} className="flex min-h-14 w-full items-center gap-3 text-left"><Check size={21} strokeWidth={2.4} className="text-green" aria-hidden /><span className="flex-1 font-display text-lg font-semibold">{PERIOD_LABEL[g.key]} готово</span><span className="nums text-sm text-soft">{g.tasks.length} из {g.tasks.length}</span><ChevronDown size={19} className="text-faint" aria-hidden /></button></section>;
+    return <section className="mt-5 border-b border-line"><button type="button" aria-expanded={false} onClick={() => setShown(true)} className="flex min-h-14 w-full items-center gap-3 text-left"><Check size={21} strokeWidth={2.4} className="text-green" aria-hidden /><span className="flex-1 text-lg font-semibold">{PERIOD_LABEL[g.key]} готово</span><span className="nums text-sm text-soft">{g.tasks.length} из {g.tasks.length}</span><ChevronDown size={19} className="text-faint" aria-hidden /></button></section>;
   }
   const one = waiting.length > 0 && waiting.every((t) => t.time === hero?.time);
   return (
     <section className="mt-5">
-      <Title side={due && waiting.length > 1 ? <button type="button" onClick={() => void markAll(waiting)} className="press -mr-2 min-h-12 rounded-card px-2 font-semibold text-green">Отметить все {waiting.length}</button>
+      <Title side={due && waiting.length > 1 ? <button type="button" onClick={() => void markAll(waiting)} className="press -mr-2 min-h-12 rounded-full px-2 font-semibold text-green">Отметить все {waiting.length}</button>
         : <span className="nums text-sm text-soft">{waiting.length ? time.join(', ') : `${g.tasks.filter((t) => t.state === 'done').length} из ${g.tasks.length}`}</span>}>
         {mine && one && waiting.length > 1 ? `Ещё в ${hero.time}` : PERIOD_LABEL[g.key]}{mark === 'late' && <span className="ml-2 font-sans text-sm font-medium text-clay">не отмечено</span>}
       </Title>
@@ -134,10 +140,10 @@ function Asleep({ r, s }: { r: TrackRecord; s: Settings }) {
   const now = useNow(20_000).getTime();
   const wake = async () => { try { await stopSleep(r); navigator.vibrate?.(12); toast('Сон записан', { action: { label: 'Отменить', run: () => void db.records.put(r).catch(fail) } }); } catch (e) { fail(e); } };
   return (
-    <div className="-mx-4 border-b border-line bg-surface px-5 py-5 sm:-mx-6 sm:px-7"><section className="rise">
-      <div className="flex items-start justify-between"><div><p className="text-soft">Спит с {fmtTime(r.at)}</p><p className="mt-0.5 font-display text-[34px] leading-tight font-semibold">{sleepMinutes(r, now) < 1 ? 'только что' : fmtMinutes(sleepMinutes(r, now))}</p></div><Moon size={28} strokeWidth={1.6} className="mt-1 text-soft" aria-hidden /></div>
+    <Lift><section className="rise">
+      <div className="flex items-start justify-between"><div><p className="text-soft">Спит с {fmtTime(r.at)}</p><p className="mt-0.5 text-3xl leading-tight font-bold tracking-[-0.03em] text-head">{sleepMinutes(r, now) < 1 ? 'только что' : fmtMinutes(sleepMinutes(r, now))}</p></div><Moon size={28} strokeWidth={1.6} className="mt-1 text-soft" aria-hidden /></div>
       <Button className="mt-4 h-15 w-full text-lg!" icon={Sun} onClick={() => void wake()}>{she(s, 'Проснулся', 'Проснулась')}</Button>
-    </section></div>
+    </section></Lift>
   );
 }
 
@@ -148,7 +154,7 @@ function PrnRows({ today }: { today: string }) {
   return (
     <section className="mt-5"><Title>По необходимости</Title><ul className="divide-y divide-line">{list.map(({ item, last }) => (
       <li key={item.id} className="flex items-center gap-3.5 py-3"><Pill size={23} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden /><button type="button" onClick={() => openEntry('prn')} className="min-w-0 flex-1 text-left"><span className="block font-semibold">{item.title}, {item.dose}</span><span className="block text-sm text-soft">{prnLast(last, today)}</span></button>
-        <button type="button" aria-label={`Принято: ${item.title}`} onClick={() => void take(item, last)} className="press min-h-12 rounded-card bg-mist px-3.5 font-semibold text-green">Принято</button></li>
+        <button type="button" aria-label={`Принято: ${item.title}`} onClick={() => void take(item, last)} className="press min-h-12 rounded-full border-[1.5px] border-green px-4 font-bold text-green">Принято</button></li>
     ))}</ul></section>
   );
 }
@@ -158,7 +164,7 @@ function Trackers({ s, today }: { s: Settings; today: string }) {
   const sums = useSummaries(kinds, today);
   if (!sums) return null;
   return (
-    <section className="mt-5"><Title side={<button type="button" onClick={() => go('/health/add')} className="press -mr-2 min-h-12 rounded-card px-2 font-semibold text-green">{kinds.length ? 'Выбрать' : 'Добавить'}</button>}>Показатели</Title>
+    <section className="mt-5"><Title side={<button type="button" onClick={() => go('/health/add')} className="press -mr-2 min-h-12 rounded-full px-2 font-semibold text-green">{kinds.length ? 'Выбрать' : 'Добавить'}</button>}>Показатели</Title>
       {kinds.length ? <ul className="divide-y divide-line">{kinds.map((k) => <TrackerRow key={k} k={k} s={s} sums={sums} today={today} />)}</ul> : <p className="pb-2 text-soft">Здесь появится то, что вы захотите вести: сон, вода, температура и другое.</p>}
     </section>
   );
@@ -177,8 +183,8 @@ function TrackerRow({ k, s, sums, today }: { k: TrackerKind; s: Settings; sums: 
         <span className="min-w-0 flex-1"><span className="block font-medium">{tracker(k).title}</span>{sub && <span className="block text-sm text-soft">{sub}</span>}</span>
         {!events && x?.value && <span className="nums shrink-0 text-right font-semibold">{x.value}</span>}
       </button>
-      {k === 'water' ? <button type="button" aria-label={`Добавить ${volume} мл воды`} onClick={() => void add()} className="press min-h-12 shrink-0 rounded-card bg-mist px-3.5 font-semibold text-green">+ {volume} мл</button>
-        : <button type="button" aria-label={`Записать: ${tracker(k).title}`} onClick={() => openEntry(k)} className="press min-h-12 shrink-0 rounded-card bg-mist px-3.5 font-semibold text-green">Записать</button>}
+      {k === 'water' ? <button type="button" aria-label={`Добавить ${volume} мл воды`} onClick={() => void add()} className="press min-h-12 shrink-0 rounded-full border-[1.5px] border-green px-4 font-bold text-green">+ {volume} мл</button>
+        : <button type="button" aria-label={`Записать: ${tracker(k).title}`} onClick={() => openEntry(k)} className="press min-h-12 shrink-0 rounded-full border-[1.5px] border-green px-4 font-bold text-green">Записать</button>}
     </li>
   );
 }
@@ -232,7 +238,7 @@ function ZoneCard({ reg, now }: { reg: Regimen; now: Date }) {
     } catch (e) { fail(e); }
   };
   return (
-    <div className="-mx-4 border-b border-line bg-surface px-5 py-5 sm:-mx-6 sm:px-7">
+    <div className="mt-3 rounded-card bg-surface p-4 shadow-card">
       <h2 className="flex items-center gap-2.5 text-xl font-semibold"><Globe size={22} strokeWidth={1.8} className="shrink-0 text-green" aria-hidden />Другой часовой пояс</h2>
       <p className="mt-1.5 text-soft">Телефон показывает {toTimeKey(now)}, {zoneName(c.to).toLowerCase()}. По какому времени принимать дальше?</p>
       <div className="mt-4 grid gap-2">

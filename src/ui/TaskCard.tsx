@@ -62,21 +62,22 @@ export function HeroTask({ task, now }: { task: Task; now: Date }) {
   const done = async () => { if (pressed) return; setPressed(true); try { await mark(task, 'done'); } finally { setPressed(false); } };
   return (
     <section data-testid="task" aria-label={`Сейчас: ${s.title}`} className="rise">
-      <div className="flex items-center gap-[18px]">
-        <ProductThumbs ids={s.productIds} plate className="h-[clamp(168px,29dvh,236px)] w-[44%]" />
-        <div className="min-w-0 flex-1">
-          <p className="font-bold break-words">{s.title}</p>
-          <p className={cx('mt-1 font-display leading-[1.12] font-semibold break-words hyphens-auto', s.dose.length > 34 ? 'text-xl' : s.dose.length > 12 ? 'text-[25px]' : 'text-[34px]')}>{s.dose}</p>
-          <p className="mt-1.5 text-soft">{routeText(task)}</p>
-          <p className={cx('nums mt-3 flex items-center gap-2 text-sm font-semibold', late && !soon && 'text-clay')}><Clock3 size={18} className="shrink-0 text-soft" aria-hidden />{task.time}{late ? ', пора' : soon ? ', сейчас' : ''}{task.log?.postponedTo && <span className="font-normal text-soft">перенесено</span>}</p>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,38%)] items-center gap-3">
+        <div className="min-w-0">
+          <p className={cx('nums flex items-center gap-1.5 text-[15px] font-bold', late && !soon ? 'text-clay' : 'text-green')}><Clock3 size={17} className="shrink-0" aria-hidden />{late ? 'Пора, ' : soon ? 'Сейчас, ' : 'В '}{task.time}</p>
+          {task.log?.postponedTo && <p className="text-sm text-soft">перенесено</p>}
+          <p className="mt-3 text-[17px] font-bold break-words">{s.title}</p>
+          <p className={cx('mt-0.5 leading-[1.1] font-bold tracking-[-0.03em] break-words hyphens-auto text-head', s.dose.length > 34 ? 'text-xl' : s.dose.length > 14 ? 'text-[27px]' : s.dose.length > 9 ? 'text-[34px]' : 'text-3xl')}>{s.dose}</p>
+          <p className="mt-1.5 text-lg leading-snug text-soft">{routeText(task)}</p>
         </div>
+        <ProductThumbs ids={s.productIds} plate="in" className="h-[clamp(168px,29dvh,252px)] w-full" />
       </div>
-      <button type="button" aria-label={`Отметить выполненным: ${s.title}, ${task.time}`} disabled={pressed} onClick={() => void done()} className="press mt-4 flex h-15 w-full items-center justify-center gap-2.5 rounded-card bg-green text-lg font-bold text-on-green">
+      <button type="button" aria-label={`Отметить выполненным: ${s.title}, ${task.time}`} disabled={pressed} onClick={() => void done()} className="press mt-4 flex h-15 w-full items-center justify-center gap-2.5 rounded-full bg-green text-[19px] font-bold text-on-green">
         <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path key={String(pressed)} d="M4.5 12.5l5 5L19.5 7" pathLength={1} className={pressed ? 'draw' : undefined} /></svg>Готово
       </button>
       <div className="mt-1.5 grid grid-cols-2">
-        <button type="button" onClick={() => setSheet('move')} className="press flex min-h-12 items-center justify-center gap-2 rounded-card font-semibold"><AlarmClock size={20} strokeWidth={1.8} className="text-soft" aria-hidden />Перенести</button>
-        <button type="button" onClick={() => setSheet('skip')} className="press flex min-h-12 items-center justify-center gap-2 rounded-card font-semibold"><SkipForward size={20} strokeWidth={1.8} className="text-soft" aria-hidden />Пропустить</button>
+        <button type="button" onClick={() => setSheet('move')} className="press flex min-h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold text-green"><AlarmClock size={19} strokeWidth={1.8} aria-hidden />Перенести</button>
+        <button type="button" onClick={() => setSheet('skip')} className="press flex min-h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold text-green"><SkipForward size={19} strokeWidth={1.8} aria-hidden />Пропустить</button>
       </div>
       {prep && <Button small variant="secondary" className="mt-1.5 w-full" icon={FlaskConical} onClick={() => go(`/prep/${task.instructionId}`)}>Как приготовить</Button>}
       <TaskSheets task={task} name={sheet} onClose={() => setSheet(null)} />
@@ -110,13 +111,13 @@ export function TaskCard({ task, now, calm }: { task: Task; now: Date; /** Not d
             <ProductThumbs ids={s.productIds} plate className="h-15 w-13" />
             <span className="min-w-0 flex-1">
               <span className={cx('block leading-snug font-semibold break-words', task.state === 'skipped' && 'text-soft')}>{s.title}</span>
-              <span className="block leading-snug text-soft">{s.dose} {routeText(task)}</span>
+              <span className="block leading-snug text-soft">{s.dose}, {routeText(task)}</span>
               {active && (late || task.log?.postponedTo || task.state === 'unmarked') && <span className={cx('nums block text-sm font-medium', late || task.state === 'unmarked' ? 'text-clay' : 'text-soft')}>{task.time}{task.state === 'unmarked' ? ', нет отметки' : late ? ', не отмечено' : ', перенесено'}</span>}
             </span>
             {!active && <span className={cx('nums flex shrink-0 items-center gap-1.5 font-semibold', task.state === 'done' ? 'text-green' : 'text-clay')}>{task.state === 'done' ? <><Check size={20} strokeWidth={2.4} aria-hidden /><span className="sr-only">Сделано в </span>{task.log?.at ? fmtTime(task.log.at) : task.time}</> : <><SkipForward size={18} aria-hidden />Пропущено</>}</span>}
             {calm && active && <ChevronDown size={19} aria-hidden className={cx('shrink-0 text-faint transition-transform duration-200', open && 'rotate-180')} />}
           </button>
-          {active && !calm && <button type="button" aria-label={`Отметить выполненным: ${s.title}, ${task.time}`} onClick={() => void mark(task, 'done')} className="press flex min-h-12 shrink-0 items-center rounded-card bg-mist px-3.5 font-semibold text-green">Готово</button>}
+          {active && !calm && <button type="button" aria-label={`Отметить выполненным: ${s.title}, ${task.time}`} onClick={() => void mark(task, 'done')} className="press flex min-h-12 shrink-0 items-center rounded-full border-[1.5px] border-green px-4 font-bold text-green">Готово</button>}
         </div>
         <AnimatePresence initial={false}>
           {open && (

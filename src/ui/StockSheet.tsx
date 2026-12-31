@@ -44,7 +44,7 @@ export function StockSheet({ p, left, onClose }: { p: Product; left?: number; on
   const { toast, fail } = useFeedback();
   const [stock, setStock] = useState(p.stock);
   const save = async () => { try { await db.products.update(p.id, { stock, updatedAt: new Date().toISOString() }); onClose(); toast('Запас обновлён'); } catch (e) { fail(e); } };
-  return <Sheet open onClose={onClose} title={p.name}><StockFields stock={p.stock} left={left} onChange={setStock} key={p.id} /><Button className="mt-5 w-full" onClick={() => void save()}>Сохранить</Button></Sheet>;
+  return <Sheet open onClose={onClose} title={p.name}><StockFields stock={stock} left={left} onChange={setStock} key={p.id} /><Button className="mt-5 w-full" onClick={() => void save()}>Сохранить</Button></Sheet>;
 }
 /** «Получено»: the packages are added to what is left. */
 export function ReceivedSheet({ p, left, onClose }: { p: Product; left?: number; onClose: () => void }) {

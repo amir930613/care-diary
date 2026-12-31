@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import data from '../../src/data/catalog.json';
-import { ensureCatalogue } from '../../src/lib/builtin';
+import { CATALOG_VERSION, ensureCatalogue } from '../../src/lib/builtin';
 import { getSettings } from '../../src/lib/db';
 import { importRegimen, validateRegimen } from '../../src/lib/regimen';
 import { freshDb, regimen } from './fixtures';
@@ -19,7 +19,7 @@ test('every profile gets cards and pictures but no records', async () => {
   const d = freshDb();
   await ensureCatalogue(d);
   expect([await d.products.count(), await d.photos.count(), await d.instructions.count(), await d.sources.count()]).toEqual([13, 12, 0, 0]);
-  expect((await getSettings(d)).catalog).toBe(1);
+  expect((await getSettings(d)).catalog).toBe(CATALOG_VERSION);
   expect((await d.products.get('unknown12'))).toBeUndefined();
   await importRegimen(regimen(), d);
   expect(await d.photos.where('ownerId').equals('shield').filter((p) => Boolean(p.primary)).count()).toBe(1);
@@ -32,5 +32,5 @@ test('without pictures the cards still work and the next start tries again', asy
   expect([await d.products.count(), await d.photos.count(), (await getSettings(d)).catalog]).toEqual([13, 0, undefined]);
   online();
   await ensureCatalogue(d);
-  expect([await d.photos.count(), (await getSettings(d)).catalog]).toEqual([12, 1]);
+  expect([await d.photos.count(), (await getSettings(d)).catalog]).toEqual([12, CATALOG_VERSION]);
 });

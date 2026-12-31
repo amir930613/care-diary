@@ -30,7 +30,7 @@ export function EntryHost() {
 function lastText(kind: TrackerKind, sums: Summaries | undefined, today: string): string {
   const x = sums?.[kind];
   if (x?.open) return kind === 'sleep' ? `спит с ${fmtTime(x.open.at)}` : 'идёт сейчас';
-  return x?.value ? `${whenText(x.when, today)} ${x.value.toLowerCase()}` : '';
+  return x?.value ? `${whenText(x.when, today)} ${x.value.charAt(0).toLowerCase()}${x.value.slice(1)}` : '';
 }
 function PlusSheet({ s, onClose }: { s: Settings; onClose: () => void }) {
   const today = toDateKey(new Date());

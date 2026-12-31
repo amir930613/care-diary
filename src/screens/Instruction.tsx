@@ -1,8 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Ban, BellRing, CirclePause, FlaskConical, ListChecks, PencilLine, Play, ScrollText, Trash2 } from 'lucide-react';
+import { Ban, BellRing, CirclePause, FlaskConical, ListChecks, PencilLine, Play, Plus, ScrollText, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { setInstructionStatus } from '../lib/actions';
 import { db } from '../lib/db';
-import { fmtDateTime, isTimeKey } from '../lib/format';
+import { fmtDateTime, fmtShort, isDateKey, isTimeKey, toDateKey } from '../lib/format';
 import { basisLabel, PERIOD_LABEL, SECTION_LABEL, sourceLabel, STATUS_LABEL } from '../lib/labels';
 import { regionLabel } from '../lib/regions';
 import { confirmedRows } from '../lib/report';
@@ -10,7 +11,7 @@ import { go } from '../lib/router';
 import type { Instruction, InstructionStatus, SourceRecord } from '../lib/types';
 import { useFeedback } from '../ui/feedback';
 import { useProducts, useSettings } from '../ui/hooks';
-import { Button, Card, Empty, Facts, Fold, Notice, Page, Section, StatusBadge, Switch, TextField } from '../ui/kit';
+import { Button, Card, Empty, Facts, Fold, IconButton, List, Notice, Page, Section, StatusBadge, Switch, TextField } from '../ui/kit';
 import { PhotoAdder, PhotoStrip } from '../ui/photos';
 
 export function SourceCard({ s, all }: { s: SourceRecord; all?: SourceRecord[] }) {
@@ -73,6 +74,7 @@ export function InstructionScreen({ id }: { id: string }) {
             {ins.status !== 'cancelled' && <Button variant="quiet" className="text-red!" icon={Ban} onClick={() => void change('cancelled', 'Убрать из схемы?', 'История сохранится. Если средство назначил врач, сначала посоветуйтесь с ним.')}>Убрать из схемы</Button>}
           </div>
           <Fold title="Все сведения"><Facts rows={confirmedRows(c, products)} /><p className="mt-2 text-sm text-soft">{basisLabel(c.basis)}. Приложение не проверяет медицинскую достоверность.</p></Fold>
+          {ins.status === 'confirmed' && <Breaks ins={ins} />}
           {ins.status === 'confirmed' && <Reminders ins={ins} />}
         </>
       )}
@@ -87,6 +89,31 @@ export function InstructionScreen({ id }: { id: string }) {
   );
 }
 
+/** Days off inside the course. The dose and the times stay as they are. */
+function Breaks({ ins }: { ins: Instruction }) {
+  const { toast, fail } = useFeedback();
+  const [adding, setAdding] = useState(false);
+  const today = toDateKey(new Date());
+  const [from, setFrom] = useState(''), [to, setTo] = useState('');
+  const c = ins.confirmed!;
+  const list = [...(c.breaks ?? [])].sort((a, b) => a.from.localeCompare(b.from));
+  const wrong = !isDateKey(from) || !isDateKey(to) ? '' : to < from ? 'Конец раньше начала.' : to < today ? 'Эти дни уже прошли.' : from < c.startDate || (c.endDate && from > c.endDate) ? 'Перерыв вне курса.' : list.some((b) => from <= b.to && b.from <= to) ? 'Пересекается с другим перерывом.' : '';
+  const ready = isDateKey(from) && isDateKey(to) && !wrong;
+  const write = async (breaks: { from: string; to: string }[], text: string) => { try { await setInstructionStatus(ins.id, 'confirmed', { ...c, breaks: breaks.length ? breaks : undefined }); toast(text); return true; } catch (e) { fail(e); return false; } };
+  return (
+    <Section title="Перерывы в курсе" action={!adding && <Button small variant="quiet" className="-mr-3" icon={Plus} onClick={() => { setFrom(''); setTo(''); setAdding(true); }}>Добавить</Button>}>
+      {list.length > 0 && <List>{list.map((b) => <div key={b.from} className="flex min-h-14 items-center gap-3 pl-4"><span className="nums flex-1 font-medium">{fmtShort(b.from)} – {fmtShort(b.to)}</span><IconButton icon={Trash2} label={`Убрать перерыв с ${fmtShort(b.from)}`} className="text-faint!" onClick={() => void write(list.filter((x) => x !== b), 'Перерыв убран')} /></div>)}</List>}
+      {!list.length && !adding && <p className="px-1 text-soft">Нет. В дни перерыва приёмов и напоминаний не будет.</p>}
+      {adding && <Card className="mt-3 grid gap-4">
+        <div className="grid grid-cols-2 gap-3"><TextField label="Первый день" type="date" value={from} onChange={setFrom} /><TextField label="Последний день" type="date" value={to} min={from || undefined} onChange={setTo} /></div>
+        {wrong && <p role="alert" className="text-sm text-red">{wrong}</p>}
+        {(!c.basis || c.basis === 'clinician') && <p className="text-sm text-soft">Если средство назначил врач, перерыв согласуйте с ним.</p>}
+        <div className="grid grid-cols-2 gap-2"><Button small variant="quiet" onClick={() => setAdding(false)}>Отмена</Button><Button small disabled={!ready} onClick={() => void write([...list, { from, to }], 'Перерыв добавлен').then((ok) => { if (ok) setAdding(false); })}>Сохранить</Button></div>
+      </Card>}
+    </Section>
+  );
+}
+
 function Reminders({ ins }: { ins: Instruction }) {
   const settings = useSettings();
   if (!settings || !ins.confirmed) return null;
@@ -94,7 +121,7 @@ function Reminders({ ins }: { ins: Instruction }) {
   return (
     <Section title="Напоминания">
       <div className="overflow-hidden rounded-card bg-surface shadow-card">
-        <Switch label="Напоминать" sub="Пока приложение открыто" checked={ins.reminder.enabled} onChange={(enabled) => save({ ...ins.reminder, enabled })} />
+        <Switch label="Напоминать" sub={__NATIVE__ ? undefined : 'Пока дневник открыт'} checked={ins.reminder.enabled} onChange={(enabled) => save({ ...ins.reminder, enabled })} />
         {ins.reminder.enabled && <div className="grid grid-cols-2 gap-3 border-t border-line p-4">{ins.confirmed.slots.map((s) => (
           <TextField key={s.id} label={PERIOD_LABEL[s.period]} type="time" value={ins.reminder.times[s.id] ?? s.time ?? settings.periodTimes[s.period]} onChange={(v) => { if (isTimeKey(v)) save({ ...ins.reminder, times: { ...ins.reminder.times, [s.id]: v } }); }} />
         ))}</div>}

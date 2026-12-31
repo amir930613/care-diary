@@ -12,7 +12,7 @@ import { courseEnd, onDate } from '../lib/schedule';
 import type { DateKey, Instruction, Product, Settings } from '../lib/types';
 import { useFeedback } from '../ui/feedback';
 import { usePhotos, useProducts, useRegimen, useStock, type StockInfo } from '../ui/hooks';
-import { Button, Card, cx, Empty, Facts, Fold, IconButton, List, Notice, Page, Row, Section, Switch, TabHeader, TextArea, TextField } from '../ui/kit';
+import { Button, Card, cx, Empty, Facts, Fold, IconButton, Lift, List, Notice, Page, Row, Section, Switch, TabHeader, TextArea, TextField } from '../ui/kit';
 import { OrderBlock } from '../ui/Order';
 import { PhotoAdder, PhotoStrip, ProductThumb, ProductThumbs } from '../ui/photos';
 import { ReviewBlock } from '../ui/ReviewBlock';
@@ -25,7 +25,7 @@ const TABS: [MeansTab, string][] = [['products', 'Моя схема'], ['catalog
 export const MeansHeader = ({ tab, flush }: { tab: MeansTab; flush?: boolean }) => (
   <TabHeader title="Средства" flush={flush}>
     <div role="tablist" aria-label="Средства" className="no-scrollbar -mx-2 mt-2 flex justify-between overflow-x-auto">{TABS.map(([k, l]) => (
-      <button key={k} type="button" role="tab" aria-selected={k === tab} onClick={() => go(`/${k}`, true)} className={cx('relative min-h-12 shrink-0 px-2 text-sm font-semibold transition-colors', k === tab ? 'text-ink' : 'text-soft')}>{l}{k === tab && <span aria-hidden className="absolute inset-x-2 bottom-0 h-[3px] bg-lime" />}</button>
+      <button key={k} type="button" role="tab" aria-selected={k === tab} onClick={() => go(`/${k}`, true)} className={cx('relative min-h-12 shrink-0 px-2 text-sm font-semibold transition-colors', k === tab ? 'text-ink' : 'text-soft')}>{l}{k === tab && <span aria-hidden className="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-lime" />}</button>
     ))}</div>
   </TabHeader>
 );
@@ -64,11 +64,11 @@ export function Products() {
 function Course({ start, end, today }: { start: DateKey; end: DateKey; today: DateKey }) {
   const total = daysBetween(start, end) + 1, day = Math.min(total, daysBetween(start, today) + 1);
   return (
-    <div className="-mx-4 bg-surface px-5 py-5 sm:-mx-6 sm:px-7">
+    <Lift>
       <div className="flex items-baseline justify-between gap-3"><h2 className="text-2xl leading-tight font-semibold">{day < 1 ? `Начнём ${fmtDay(start)}` : `День ${day} из ${total}`}</h2><span className="text-sm text-soft">до {fmtDay(end)}</span></div>
       <div aria-hidden className="mt-3 flex gap-1">{Array.from({ length: 6 }, (_, i) => { const k = Math.min(1, Math.max(0, (Math.max(0, day) / total) * 6 - i)); return <span key={i} className="h-2 flex-1 overflow-hidden rounded-[2px] bg-sunken"><span className="block h-full bg-chart" style={{ width: `${k * 100}%` }} /></span>; })}</div>
       <p className="mt-3 text-sm text-soft">Схема из брошюры продавца, вы её приняли. Это не назначение врача.</p>
-    </div>
+    </Lift>
   );
 }
 function PlanRow({ i, when, stock }: { i: Instruction; when: string; stock: StockInfo }) {
@@ -76,7 +76,7 @@ function PlanRow({ i, when, stock }: { i: Instruction; when: string; stock: Stoc
   return (
     <li><button type="button" onClick={() => go(`/instruction/${i.id}`)} className="flex w-full items-center gap-3.5 py-3 text-left transition-colors active:bg-sunken">
       <ProductThumbs ids={i.confirmed?.productIds ?? i.productIds} plate className="h-[68px] w-14" />
-      <span className="min-w-0 flex-1"><span className="block leading-snug font-semibold">{i.title}</span><span className="block leading-snug">{i.confirmed?.dose} {i.confirmed?.route.toLowerCase()}</span><span className="nums block text-sm text-soft">{when}</span>{st?.text && <span className={cx('block text-sm', st.low ? 'font-medium text-clay' : 'text-soft')}>{st.text}</span>}</span>
+      <span className="min-w-0 flex-1"><span className="block leading-snug font-semibold">{i.title}</span><span className="block leading-snug">{i.confirmed?.dose}, {i.confirmed?.route.toLowerCase()}</span><span className="nums block text-sm text-soft">{when}</span>{st?.text && <span className={cx('block text-sm', st.low ? 'font-medium text-clay' : 'text-soft')}>{st.text}</span>}</span>
       <ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
     </button></li>
   );
@@ -114,15 +114,15 @@ export function ProductScreen({ id }: { id: string }) {
   const prep = active.find((i) => i.confirmed?.preparation);
   return (
     <Page title="Средство" fallback="/products" help="product" action={<IconButton icon={PencilLine} label="Изменить карточку" onClick={() => go(`/product/${id}/edit`)} />}>
-      <div className="-mx-4 -mt-4 bg-surface px-5 pt-5 pb-5 sm:-mx-6 sm:px-7">
-        {main ? <ProductThumb id={id} plate alt={`Упаковка ${p.name}`} className="h-[min(38dvh,320px)] w-full" /> : <div className="grid h-44 place-items-center rounded-card bg-mist px-8 text-center text-green">Фотографии упаковки пока нет. Добавьте её ниже.</div>}
+      <div className="rounded-card bg-surface p-4 shadow-card">
+        {main ? <ProductThumb id={id} plate="in" alt={`Упаковка ${p.name}`} className="h-[min(38dvh,320px)] w-full" /> : <div className="grid h-44 place-items-center rounded-card bg-mist px-8 text-center text-green">Фотографии упаковки пока нет. Добавьте её ниже.</div>}
         <h2 className="mt-4 text-2xl leading-tight font-semibold">{p.name}</h2>
         {p.ruName !== p.name && <p className="mt-0.5 text-soft">{p.ruName}</p>}
         {main?.caption && <p className="mt-1 text-sm text-soft">{main.caption}</p>}
         <dl className="mt-3 divide-y divide-line">
-          {active.map((i) => <div key={i.id} className="flex items-start justify-between gap-4 py-3"><dt className="shrink-0 text-soft">Моя доза</dt><dd className="text-right"><button type="button" onClick={() => go(`/instruction/${i.id}`)} className="text-right"><span className="block font-semibold">{i.confirmed?.dose} {i.confirmed?.route.toLowerCase()}</span><span className="block text-sm text-soft">{i.status === 'confirmed' ? whenText(i, reg.settings.periodTimes) : STATUS_LABEL[i.status].toLowerCase()}</span><span className="block text-sm text-soft">{basisLabel(i.confirmed?.basis)}</span></button></dd></div>)}
-          <div className="flex items-start justify-between gap-4 py-3"><dt className="shrink-0 text-soft">Запас</dt><dd className="text-right">
-            <button type="button" onClick={() => setStockOpen(true)} className="min-h-12 text-right"><span className={cx('block font-semibold', st?.low && 'text-clay')}>{st?.text ?? (s.quantity !== undefined ? `${s.quantity.toLocaleString('ru-RU')} ${s.unit ?? 'шт.'}` : <span className="text-green">Указать запас</span>)}</span>
+          {active.map((i) => <div key={i.id} className="py-3"><dt className="text-sm text-soft">Моя доза</dt><dd><button type="button" onClick={() => go(`/instruction/${i.id}`)} className="w-full text-left"><span className="block text-xl leading-snug font-bold text-head">{i.confirmed?.dose}, {i.confirmed?.route.toLowerCase()}</span><span className="block text-sm text-soft">{i.status === 'confirmed' ? whenText(i, reg.settings.periodTimes) : STATUS_LABEL[i.status].toLowerCase()}</span><span className="block text-sm text-soft">{basisLabel(i.confirmed?.basis)}</span></button></dd></div>)}
+          <div className="py-3"><dt className="text-sm text-soft">Запас</dt><dd>
+            <button type="button" onClick={() => setStockOpen(true)} className="min-h-12 w-full text-left"><span className={cx('block font-semibold', st?.low && 'text-clay')}>{st?.text ?? (s.quantity !== undefined ? `${s.quantity.toLocaleString('ru-RU')} ${s.unit ?? 'шт.'}` : <span className="text-green">Указать запас</span>)}</span>
               {issues.filter((i) => i.text !== st?.text).map((i) => <span key={i.level} className="block text-sm text-clay">{i.text}</span>)}{s.openedAt && <span className="block text-sm text-soft">вскрыто {fmtDay(s.openedAt)}</span>}</button></dd></div>
         </dl>
       </div>

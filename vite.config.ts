@@ -27,7 +27,7 @@ export default defineConfig({
       manifest: {
         id: base, name: 'Дневник ухода', short_name: 'Уход', description: 'Личный дневник ухода. Данные хранятся только на устройстве.',
         lang: 'ru', dir: 'ltr', start_url: base, scope: base, display: 'standalone', orientation: 'portrait',
-        background_color: '#1C252D', theme_color: '#1C252D', categories: ['health', 'lifestyle'],
+        background_color: '#1E3932', theme_color: '#1E3932', categories: ['health', 'lifestyle'],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

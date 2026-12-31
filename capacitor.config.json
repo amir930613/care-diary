@@ -2,7 +2,7 @@
   "appId": "ru.dnevnikuhoda.app",
   "appName": "Дневник ухода",
   "webDir": "dist-native",
-  "backgroundColor": "#1C252D",
+  "backgroundColor": "#1E3932",
   "loggingBehavior": "debug",
   "server": { "errorPath": "old-webview.html" },
   "android": { "minWebViewVersion": 111, "includePlugins": ["@capacitor/app", "@capacitor/local-notifications"] },
