@@ -55,6 +55,8 @@ const today = await p.evaluate(() => { const d = new Date(); return new Date(d.g
 await p.getByLabel('Первый день').fill(today);
 await sleep(1); shot('2-plan');
 await p.getByRole('button', { name: /^Начать/ }).click();
+await p.waitForFunction(() => location.hash.startsWith('#/today')); await sleep(2); shot('2b-today');
+await p.evaluate(() => { location.hash = '/reminders'; });
 await p.getByRole('button', { name: 'Включить напоминания' }).click();
 await sleep(2); shot('3-permission');
 sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);

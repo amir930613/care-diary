@@ -14,7 +14,7 @@ import { Button, Chip, cx, Sheet } from './kit';
 export function ProductThumb({ id, className, alt = '', hint, plate }: { id?: string; className?: string; alt?: string; hint?: boolean; plate?: boolean | 'in' }) {
   const p = usePhotos('product', id ?? '')?.[0];
   return (
-    <span className={cx('grid shrink-0 place-items-center overflow-hidden rounded-card text-on-mist', p && plate ? (plate === 'in' ? 'bg-plate-in' : 'bg-plate') : 'bg-mist', className)}>
+    <span className={cx('grid shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden rounded-card text-on-mist', p && plate ? (plate === 'in' ? 'bg-plate-in' : 'bg-plate') : 'bg-mist', className)}>
       {p ? <img src={photoUrl(p)} alt={alt} className={cx('size-full', plate ? 'object-contain p-[5%] mix-blend-multiply' : 'object-cover')} draggable={false} /> : <span className="grid justify-items-center gap-2 text-sm"><Leaf size={hint ? 26 : 20} strokeWidth={1.6} aria-hidden className="opacity-60" />{hint && 'Фото не добавлено'}</span>}
     </span>
   );

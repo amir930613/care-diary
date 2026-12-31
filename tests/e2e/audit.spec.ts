@@ -16,6 +16,7 @@ const measure = (page: Page) => page.evaluate(() => {
   const seen = (e: Element) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && Number(s.opacity) > 0 && !e.closest('.sr-only,[aria-hidden=true],details:not([open]) > :not(summary)'); };
   const wide = document.documentElement.scrollWidth - innerWidth;
   if (wide > 0) out.push(`overflow ${wide}px`);
+  for (const i of document.querySelectorAll('img.object-contain')) { const r = i.getBoundingClientRect(), b = i.parentElement!.getBoundingClientRect(); if (r.height > b.height + 1 || r.width > b.width + 1) out.push(`photo cut ${Math.round(r.height)} > ${Math.round(b.height)}`); }
   const walk = document.createTreeWalker(document.querySelector('#root')!, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const e = n.parentElement!, t = n.textContent!.trim();
