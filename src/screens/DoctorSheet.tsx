@@ -57,7 +57,7 @@ function PickSheet({ onRead }: { onRead: (d: Draft, file?: Blob) => void }) {
     </div></Page>
   );
   return (
-    <Page title="Схема от врача" fallback="/plan" help="doctor" footer={writing && <Button disabled={!text.trim()} onClick={() => { setTried(true); if (text.trim()) onRead({ text, weak: [], photo: false }); }}>Разобрать</Button>}>
+    <Page title="Схема от врача" fallback="/plan" help="sheet" footer={writing && <Button disabled={!text.trim()} onClick={() => { setTried(true); if (text.trim()) onRead({ text, weak: [], photo: false }); }}>Разобрать</Button>}>
       <h2 className="px-1 text-xl leading-tight font-semibold">Добавьте лист врача</h2>
       <p className="mt-1.5 mb-4 px-1 text-soft">Дневник сам отметит названные в нём средства, дозы и время. Вы сверите их перед сохранением.</p>
       {error && <div className="mb-4"><Notice tone="red"><span role="alert">{error}</span></Notice></div>}
@@ -143,7 +143,7 @@ function CheckSheet({ draft, photo, products, instructions, name, again, rewrite
 
   const problem = tried && (bad ? 'Заполните отмеченное красным или снимите галочку.' : picked.length && whoMissing(who, today) ? 'Укажите врача и подтвердите сверку.' : '');
   return (
-    <Page title="Схема от врача" fallback="/plan" onBack={again} help="doctor" footer={views.length > 0 && <>{problem && <p role="alert" className="text-center text-sm text-red">{problem}</p>}<Button icon={Check} disabled={!picked.length || busy} onClick={() => void save()}>{picked.length ? `Добавить в схему: ${picked.length}` : 'Отметьте средства'}</Button></>}>
+    <Page title="Схема от врача" fallback="/plan" onBack={again} help="sheet" footer={views.length > 0 && <>{problem && <p role="alert" className="text-center text-sm text-red">{problem}</p>}<Button icon={Check} disabled={!picked.length || busy} onClick={() => void save()}>{picked.length ? `Добавить в схему: ${picked.length}` : 'Отметьте средства'}</Button></>}>
       <h2 className="px-1 text-xl leading-tight font-semibold">{views.length ? `Нашлось: ${countOf(views.length, 'средство', 'средства', 'средств')}` : 'Средства не нашлись'}</h2>
       <p className="mt-1.5 mb-4 px-1 text-soft">{views.length ? <>Профиль: <strong className="font-semibold text-ink">{name ?? 'без имени'}</strong>. Сверьте каждую дозу с листом врача.</> : 'Проверьте текст: название средства и доза должны стоять рядом.'}</p>
       {photo && <div className="mb-3"><Fold title="Показать снимок листа"><img src={photo} alt="Снимок листа врача" className="w-full rounded-card" /></Fold></div>}

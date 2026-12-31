@@ -3,7 +3,7 @@ import { onboard, open } from './helpers';
 
 test.setTimeout(60_000);
 test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e; }); });
-const ROUTES = ['medcard', 'cards/visit', 'cards/vaccine/new', 'cards/lab/new', 'card/c1', 'card/c1/edit', 'emergency', 'emergency/edit', 'lock', 'year', 'week', 'matches', 'compare', 'breathe', 'breathe?night', 'night', 'lessons', 'lesson/plan', 'lesson/baby', 'share', 'accept', 'health/own', 'health/own/new', 'health/own-walk', 'health/bp', 'health/steps', 'health/pulse', 'help/phone', 'health/cycle', 'today', 'health', 'health/add', 'health/temp', 'health/water', 'health/sleep', 'calendar', 'journal', 'journal/new', 'report', 'ask', 'search', 'stats', 'body', 'products', 'catalog', 'inventory', 'shopping', 'product/shield', 'product/shield/edit', 'product/nigari', 'instruction/ANY', 'edit/ANY', 'plan', 'doctor', 'help/doctor', 'prep', 'profiles', 'profile', 'settings', 'reminders', 'check', 'backup', 'install', 'about', 'help', 'help/missed', 'request', 'request?topic=app', 'danger'];
+const ROUTES = ['medcard', 'cards/visit', 'cards/vaccine/new', 'cards/lab/new', 'card/c1', 'card/c1/edit', 'emergency', 'emergency/edit', 'lock', 'year', 'week', 'matches', 'compare', 'breathe', 'breathe?night', 'night', 'lessons', 'lesson/plan', 'lesson/baby', 'share', 'accept', 'health/own', 'health/own/new', 'health/own-walk', 'health/bp', 'health/steps', 'health/pulse', 'help/phone', 'health/cycle', 'today', 'health', 'health/add', 'health/temp', 'health/water', 'health/sleep', 'calendar', 'journal', 'journal/new', 'report', 'ask', 'search', 'stats', 'body', 'products', 'catalog', 'inventory', 'shopping', 'product/shield', 'product/shield/edit', 'product/nigari', 'instruction/ANY', 'edit/ANY', 'plan', 'doctor', 'help/sheet', 'prep', 'profiles', 'profile', 'settings', 'reminders', 'check', 'backup', 'install', 'about', 'help', 'help/missed', 'request', 'request?topic=app', 'danger'];
 
 /** Measures what a person would trip over: overflow, small text, small targets, nameless buttons, weak contrast. */
 const measure = (page: Page) => page.evaluate(() => {
@@ -49,6 +49,8 @@ async function look(page: Page): Promise<Record<string, string[]>> {
 const seed = async (page: Page) => {
   await onboard(page, false, { birth: '1990-05-10' });
   await open(page, '/plan');
+  // After nine in the morning the plan would start tomorrow.
+  await page.getByLabel('Первый день').fill(await page.evaluate(() => new Date().toLocaleDateString('sv')));
   await page.getByRole('button', { name: /^Начать/ }).click();
   await expect(page.getByTestId('task').first()).toBeVisible();
   await page.getByTestId('task').first().getByRole('button', { name: /^Отметить выполненным/ }).click();

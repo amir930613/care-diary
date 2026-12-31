@@ -5,6 +5,8 @@ test('three years of records do not slow «Сегодня» down', async ({ page
   test.setTimeout(60_000);
   await onboard(page, false, { birth: '1990-05-10' });
   await open(page, '/plan');
+  // After nine in the morning the plan would start tomorrow.
+  await page.getByLabel('Первый день').fill(await page.evaluate(() => new Date().toLocaleDateString('sv')));
   await page.getByRole('button', { name: /^Начать/ }).click();
   await expect(page.getByTestId('task').first()).toBeVisible();
   const n = await page.evaluate(() => new Promise<number>((done, fail) => {

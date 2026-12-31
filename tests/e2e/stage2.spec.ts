@@ -5,6 +5,8 @@ const adult = async (page: Page, plan = false) => {
   await onboard(page, false, { birth: '1990-05-10' });
   if (!plan) return;
   await open(page, '/plan');
+  // After nine in the morning the plan would start tomorrow.
+  await page.getByLabel('Первый день').fill(await page.evaluate(() => new Date().toLocaleDateString('sv')));
   await page.getByRole('button', { name: /^Начать/ }).click();
   await expect(page.getByTestId('task').first()).toBeVisible();
 };
