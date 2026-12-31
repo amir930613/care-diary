@@ -96,3 +96,16 @@ test('the summary for the second parent holds what happened and what is left', a
   expect(shiftSummary('Соня', today, [], [], new Date())).toContain('Сегодня записей ещё нет.');
   expect(toTimeKey(new Date())).toMatch(/^\d\d:\d\d$/);
 });
+test('an evening intake can be marked from its notification after midnight', async () => {
+  const { activeProfile } = await import('../../src/lib/db'), yesterday = shiftDate(today, -1);
+  await importRegimen(regimen(), db);
+  await setInstructionStatus('i1', 'confirmed', confirmed({ startDate: yesterday, slots: [{ id: 'z', period: 'evening', time: '23:40' }] }), db);
+  // The regimen was in force yesterday too.
+  await db.versions.toCollection().modify((v) => { v.at = `${yesterday}T00:00:00.000Z`; });
+  const id = `${yesterday}|i1|z`;
+  prefs.set('act', { action: 'snooze', tasks: [id], profile: activeProfile, at: Date.now() });
+  expect(await runAct()).toMatch(/уже закончился|устарело/);
+  prefs.set('act', { action: 'done', tasks: [id], profile: activeProfile, at: Date.now() });
+  expect(await runAct()).toBe('Отмечено: 1 приём');
+  expect((await db.logs.get(id))?.status).toBe('done');
+});

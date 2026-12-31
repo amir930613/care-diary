@@ -261,6 +261,8 @@ export interface TrackRecord {
   stool?: string;
   /** Intake «when needed». */
   prnId?: string;
+  /** Kept here, so the stock stays right after the item is removed from the list. */
+  productId?: string;
   dose?: string;
   createdAt: ISO;
   updatedAt: ISO;

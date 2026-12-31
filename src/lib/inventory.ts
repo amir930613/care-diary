@@ -46,10 +46,17 @@ export function stockState(p: Product, instructions: Instruction[], uses: Use[],
   return { left, days, low: days.days <= LOW_DAYS, text: days.days ? `Осталось примерно на ${countOf(days.days, 'день', 'дня', 'дней')}` : 'Осталось меньше чем на день' };
 }
 
+/** «2 уп.» counts packages, «50 мл» does not. */
+export const countsPacks = (unit?: string): boolean => !unit?.trim() || /^(уп|шт|пач|бан|фл|кор|пак|туб|бут)/i.test(unit.trim());
 /** Adds received packages to what is left. The answer about one package is kept for the next time. */
-export function refill(stock: Stock, left: number | undefined, packs: number, perPack: number | undefined, now = new Date()): Stock {
+export function refill(stock: Stock, left: number | undefined, packs: number, perPack: number | undefined, now = new Date(), /** In the person's own unit, when it is not packages. */ added?: number): Stock {
   const next: Stock = { ...stock, orderedAt: undefined, inShoppingList: false };
-  if (stock.quantity !== undefined && !perPack) next.quantity = stock.quantity + packs;
+  if (stock.quantity !== undefined) {
+    if (countsPacks(stock.unit)) next.quantity = stock.quantity + packs;
+    else if (added !== undefined) next.quantity = Math.round((stock.quantity + added) * 100) / 100;
+    // The old number would go on calling for a purchase.
+    else next.quantity = undefined;
+  }
   if (perPack) next.servings = { perPack, left: (left ?? 0) + perPack * packs, since: now.toISOString() };
   return next;
 }

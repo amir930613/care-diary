@@ -66,9 +66,10 @@ export function useTakePrn() {
   const { ask, toast, fail } = useFeedback();
   return async (item: Prn, last?: TrackRecord) => {
     const today = toDateKey(new Date());
-    if (last?.date === today && !(await ask({ title: `Уже отмечено в ${fmtTime(last.at)}`, text: `${item.title}, ${item.dose}. ${item.rule ? `Правило, которое вы записали: ${item.rule}. ` : ''}Записать ещё один приём?`, confirm: 'Записать ещё один' }))) return;
+    // Midnight changes the date, not the time since the last dose.
+    if (last && Date.now() - Date.parse(last.at) < 24 * 3600_000 && !(await ask({ title: `Уже отмечено ${last.date === today ? '' : `${relativeDay(last.date, today).toLowerCase()} `}в ${fmtTime(last.at)}`, text: `${item.title}, ${item.dose}. ${item.rule ? `Правило, которое вы записали: ${item.rule}. ` : ''}Записать ещё один приём?`, confirm: 'Записать ещё один' }))) return;
     try {
-      const r = await saveRecord({ kind: 'prn', at: new Date().toISOString(), prnId: item.id, name: item.title, dose: item.dose });
+      const r = await saveRecord({ kind: 'prn', at: new Date().toISOString(), prnId: item.id, productId: item.productId, name: item.title, dose: item.dose });
       navigator.vibrate?.(12);
       toast('Приём записан', { action: { label: 'Отменить', run: () => void db.records.delete(r.id).catch(fail) } });
     } catch (e) { fail(e); }

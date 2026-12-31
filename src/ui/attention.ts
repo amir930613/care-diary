@@ -42,7 +42,7 @@ export function useAttention(reg: Regimen, tasks: Task[]): AttentionItem | null 
     const own = products.filter((p) => active.some((i) => i.confirmed?.productIds.includes(p.id)) || p.stock.lowThreshold !== undefined || p.stock.expiresAt);
     for (const p of own) for (const i of stockIssues(p, today, stock.state.get(p.id))) {
       if (i.level === 'low' && p.stock.orderedAt) continue;
-      if (!hidden(`${i.level}-${p.id}`)) return { text: `${p.name}: ${i.text.charAt(0).toLowerCase()}${i.text.slice(1)}`, to: '/inventory', icon: i.level === 'low' ? PackageOpen : Hourglass };
+      if (!hidden(`${i.level}-${p.id}`)) return { text: `${p.name}: ${i.text.charAt(0).toLowerCase()}${i.text.slice(1)}`, to: '/inventory', icon: i.level === 'low' ? PackageOpen : Hourglass, hide: hider(`${i.level}-${p.id}`) };
     }
   }
   const age = facts.saved ? daysBetween(toDateKey(new Date(facts.saved)), today) : facts.first ? daysBetween(facts.first, today) : 0;

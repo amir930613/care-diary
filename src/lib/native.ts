@@ -30,6 +30,7 @@ const DAYS = 45;
 const MAX = android ? 200 : 60;
 const CHANNEL = 'reminders';
 const TEST_ID = 1;
+const PLANNED = 'planned';
 const ACTIONS = 'intake';
 
 export type Permission = 'granted' | 'denied' | 'prompt';
@@ -80,11 +81,14 @@ async function plan(now: Date): Promise<ReturnType<typeof item>[]> {
 /** `all` also restores alarms the phone itself has dropped; otherwise only the changes are written. */
 async function sync(all: boolean): Promise<void> {
   const known = (await LocalNotifications.getPending()).notifications;
-  const same = new Map(known.map((x) => [x.id, x.body]));
+  // With names hidden the text may stay the same while the intakes behind the button have changed.
+  const planned = prefs.get<Record<string, string>>(PLANNED, {}), pending = new Set(known.map((x) => x.id));
+  const sign = (x: ReturnType<typeof item>) => `${x.body}|${x.extra.profile}|${x.extra.tasks.join()}`;
   const next = (await reminderPermission()) === 'granted' ? await plan(new Date()) : [];
   // New ones first: if the phone stops the app halfway, no reminder is lost.
-  const fresh = all ? next : next.filter((x) => same.get(x.id) !== x.body);
+  const fresh = all ? next : next.filter((x) => !pending.has(x.id) || planned[x.id] !== sign(x));
   if (fresh.length) await LocalNotifications.schedule({ notifications: fresh });
+  prefs.set(PLANNED, Object.fromEntries(next.map((x) => [x.id, sign(x)])));
   const keep = new Set([TEST_ID, ...next.map((x) => x.id)]);
   const stale = known.filter((x) => !keep.has(x.id)).map(({ id }) => ({ id }));
   if (stale.length) await LocalNotifications.cancel({ notifications: stale });

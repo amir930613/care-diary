@@ -177,7 +177,9 @@ export function ProductEdit({ id }: { id: string }) {
   const { toast, fail } = useFeedback();
   const [p, setP] = useState<Product | null>(null);
   useEffect(() => { void db.products.get(id).then((x) => setP(x ?? null)); }, [id]);
-  if (!p) return <div aria-busy="true" className="min-h-dvh" />;
+  const stock = useStock();
+  if (!p || !stock) return <div aria-busy="true" className="min-h-dvh" />;
+  const left = stock.state.get(id)?.left;
   const set = (patch: Partial<Product>) => setP({ ...p, ...patch });
   const save = async () => {
     const t = (v?: string) => v?.trim() || undefined;
@@ -198,7 +200,7 @@ export function ProductEdit({ id }: { id: string }) {
         <TextArea label="Надписи на упаковке" value={p.packagingText ?? ''} onChange={(packagingText) => set({ packagingText })} />
         <TextArea label="Личные наблюдения" value={p.notes ?? ''} onChange={(notes) => set({ notes })} />
       </Card>
-      <Section title="Запас"><Card><StockFields stock={p.stock} onChange={(stock) => set({ stock })} /></Card></Section>
+      <Section title="Запас"><Card><StockFields stock={p.stock} left={left} onChange={(stock) => set({ stock })} /></Card></Section>
       <Button className="mt-6 w-full" disabled={!p.name.trim()} onClick={() => void save()}>Сохранить</Button>
     </Page>
   );

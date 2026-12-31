@@ -211,6 +211,8 @@ export async function saveRecord(r: NewRecord, d: CareDB = db): Promise<TrackRec
 export async function startSleep(d: CareDB = db): Promise<TrackRecord> {
   return d.transaction('rw', d.records, async () => (await openRecord('sleep', d)) ?? saveRecord({ kind: 'sleep', at: new Date().toISOString(), open: true }, d));
 }
+/** Nobody sleeps or eats this long: the button was forgotten, and the real time has to be asked for. */
+export const forgotten = (r: TrackRecord, now = Date.now()): boolean => now - Date.parse(r.at) > (r.kind === 'sleep' ? 16 : 3) * 3600_000;
 export async function stopSleep(r: TrackRecord, d: CareDB = db): Promise<TrackRecord> {
   // A second tap within the same minute still has to give a valid record.
   const end = new Date(Math.max(Date.now(), Date.parse(r.at) + 1000)).toISOString();

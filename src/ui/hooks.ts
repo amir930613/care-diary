@@ -67,7 +67,7 @@ export function useStock(): StockInfo | undefined {
     const [logs, taken, prn] = await Promise.all([db.logs.where('date').aboveOrEqual(from).toArray(), db.records.where('[kind+at]').between(['prn', from], ['prn', '\uffff']).toArray(), db.prn.toArray()]);
     return [
       ...logs.flatMap((l) => (l.status === 'done' && l.at ? [{ productIds: l.snapshot.productIds, at: l.at, date: l.date }] : [])),
-      ...taken.flatMap((r) => { const id = prn.find((p) => p.id === r.prnId)?.productId; return id ? [{ productIds: [id], at: r.at, date: r.date }] : []; }),
+      ...taken.flatMap((r) => { const id = r.productId ?? prn.find((p) => p.id === r.prnId)?.productId; return id ? [{ productIds: [id], at: r.at, date: r.date }] : []; }),
     ];
   }, [since]);
   return useMemo(() => reg && products && uses ? { uses, state: new Map(products.map((p) => [p.id, stockState(p, reg.instructions, uses, fromDateKey(today))])) } : undefined, [reg, products, uses, today]);

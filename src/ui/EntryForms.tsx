@@ -2,10 +2,10 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Annoyed, Check, Frown, Laugh, Meh, Minus, Moon, Pause, Play, Plus, Smile, Sun } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { db } from '../lib/db';
-import { fmtNumber, fmtTime, isDateKey, isTimeKey, shiftDate, toDateKey, toTimeKey } from '../lib/format';
+import { fmtNumber, fmtTime, isDateKey, isTimeKey, relativeDay, shiftDate, toDateKey, toTimeKey } from '../lib/format';
 import { SLEEP_QUALITY, STOOL, WELLBEING } from '../lib/labels';
 import { ageInMonths } from '../lib/person';
-import { feedSeconds, finishFeeding, fmtMinutes, openRecord, saveRecord, startSleep, stopSleep, switchSide, tracker, type NewRecord } from '../lib/trackers';
+import { feedSeconds, finishFeeding, fmtMinutes, forgotten, openRecord, saveRecord, startSleep, stopSleep, switchSide, tracker, type NewRecord } from '../lib/trackers';
 import type { Settings, TrackerKind, TrackRecord } from '../lib/types';
 import { useFeedback } from './feedback';
 import { useNow } from './hooks';
@@ -41,14 +41,16 @@ const Form = ({ children, onSubmit }: { children: ReactNode; onSubmit: () => voi
 /** «Now» costs nothing; another time opens on request. */
 function useWhen(record?: TrackRecord) {
   const [own, setOwn] = useState<{ date: string; time: string } | null>(() => (record ? { date: toDateKey(new Date(record.at)), time: fmtTime(record.at) } : null));
-  const iso = () => (own && isDateKey(own.date) && isTimeKey(own.time) ? toIso(own.date, own.time) : new Date().toISOString());
+  // An empty field is a mistake, not «now».
+  const ok = !own || (isDateKey(own.date) && isTimeKey(own.time));
+  const iso = () => (own ? toIso(own.date, own.time) : new Date().toISOString());
   const view = own ? (
     <div className="grid grid-cols-2 gap-3">
       <TextField label="Дата" type="date" max={toDateKey(new Date())} value={own.date} onChange={(date) => setOwn({ ...own, date })} />
       <TextField label="Время" type="time" value={own.time} onChange={(time) => setOwn({ ...own, time })} />
     </div>
   ) : <button type="button" onClick={() => { const d = new Date(); setOwn({ date: toDateKey(d), time: toTimeKey(d) }); }} className="flex min-h-12 items-center justify-between text-left"><span className="text-soft">Время: сейчас</span><span className="font-semibold text-green">Изменить</span></button>;
-  return { iso, view };
+  return { ok, iso, view };
 }
 const useNote = (record?: TrackRecord) => {
   const [note, setNote] = useState(record?.note ?? '');
@@ -94,11 +96,11 @@ function FeelForm(p: FormProps) {
   const baby = p.s.personBirthDate !== undefined && ageInMonths(p.s.personBirthDate, toDateKey(new Date())) < 84;
   const all = [...new Set([...(baby ? FEEL_TAGS_BABY : FEEL_TAGS), ...tags])];
   return (
-    <Form onSubmit={() => { if (v) void save({ kind: 'feel', at: when.iso(), value: v, tags, note: note.note }); }}>
+    <Form onSubmit={() => { if (v && when.ok) void save({ kind: 'feel', at: when.iso(), value: v, tags, note: note.note }); }}>
       <Faces value={v} onPick={setV} />
       <div><Label>Что повлияло? Можно не отмечать</Label><div className="flex flex-wrap gap-2">{all.map((t) => <Chip key={t} on={tags.includes(t)} onClick={() => setTags(tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t])}>{t}</Chip>)}</div></div>
       {note.view}{when.view}
-      <Save busy={busy} disabled={!v} />
+      <Save busy={busy} disabled={!v || !when.ok} />
     </Form>
   );
 }
@@ -118,11 +120,22 @@ function SleepForm(p: FormProps) {
   // Falling asleep later on the clock than waking up means the evening before.
   const start = ready ? toIso(from > to ? shiftDate(day, -1) : day, from) : undefined, end = ready ? toIso(day, to) : undefined;
   const asleep = !r && live;
+  const [early, setEarly] = useState(false);
+  const upAt = asleep && isDateKey(day) && isTimeKey(to) ? toIso(day, to) : undefined;
   const go = async (f: () => Promise<TrackRecord>, text: string) => { try { const x = await f(); navigator.vibrate?.(12); toast(text); p.onDone(x); } catch (e) { fail(e); } };
   if (live === undefined) return <div className="h-72" aria-busy="true" />;
   return (
-    <Form onSubmit={() => { if (start && end) void save({ kind: 'sleep', at: start, end, open: undefined, quality, wakings, note: note.note }); }}>
-      {asleep ? <Button className="w-full" icon={Sun} onClick={() => void go(() => stopSleep(asleep), 'Сон записан')}>{she(p.s, 'Проснулся', 'Проснулась')} сейчас</Button>
+    <Form onSubmit={() => { if (asleep) { if (upAt) void go(() => saveRecord({ ...asleep, end: upAt, open: undefined }), 'Сон записан'); } else if (start && end) void save({ kind: 'sleep', at: start, end, open: undefined, quality, wakings, note: note.note }); }}>
+      {asleep && <>
+        <p className="text-soft">Сон начался: {relativeDay(toDateKey(new Date(asleep.at)), toDateKey(now)).toLowerCase()} в {fmtTime(asleep.at)}</p>
+        {!forgotten(asleep) && <Button className="w-full" icon={Sun} onClick={() => void go(() => stopSleep(asleep), 'Сон записан')}>{she(p.s, 'Проснулся', 'Проснулась')} сейчас</Button>}
+        {early || forgotten(asleep) ? <>
+          <p className="font-medium">Когда {she(p.s, 'проснулся', 'проснулась')}?</p>
+          <div className="grid grid-cols-2 gap-3"><TextField label="Время пробуждения" type="time" value={to} onChange={setTo} /><TextField label="День пробуждения" type="date" max={toDateKey(now)} value={day} onChange={setDay} /></div>
+          <Save busy={busy} disabled={!upAt} />
+        </> : <Button variant="quiet" onClick={() => setEarly(true)}>{she(p.s, 'Проснулся', 'Проснулась')} раньше</Button>}
+      </>}
+      {asleep ? null
         : !r && small && <Button className="w-full" icon={Moon} onClick={() => void go(() => startSleep(), 'Сон начался')}>{she(p.s, 'Уснул', 'Уснула')} сейчас</Button>}
       {!asleep && <>
         {!r && small && <p className="-mb-2 font-medium">Или укажите время</p>}
@@ -146,12 +159,12 @@ function WaterForm(p: FormProps) {
   const [name, setName] = useState(p.record?.name ?? 'Вода');
   const n = num(v), bad = n === undefined || n <= 0 || n > 5000;
   return (
-    <Form onSubmit={() => { if (!bad) void save({ kind: 'water', at: when.iso(), value: Math.round(n), name: name === 'Вода' ? undefined : name, note: note.note }); }}>
+    <Form onSubmit={() => { if (!bad && when.ok) void save({ kind: 'water', at: when.iso(), value: Math.round(n), name: name === 'Вода' ? undefined : name, note: note.note }); }}>
       <Amount label="Объём" unit="мл" value={v} onChange={setV} step={50} start={p.s.waterVolumes?.[0] ?? 200} digits={0} error={v && bad ? 'Укажите объём до 5000 мл.' : undefined} />
       <div className="flex flex-wrap justify-center gap-2">{(p.s.waterVolumes ?? DEFAULT_VOLUMES).map((x) => <Chip key={x} on={n === x} onClick={() => setV(String(x))}>{x} мл</Chip>)}</div>
       <div><Label>Напиток</Label><div className="flex flex-wrap gap-2">{DRINKS.map((x) => <Chip key={x} on={name === x} onClick={() => setName(x)}>{x}</Chip>)}</div></div>
       {note.view}{when.view}
-      <Save busy={busy} disabled={bad} />
+      <Save busy={busy} disabled={bad || !when.ok} />
     </Form>
   );
 }
@@ -169,11 +182,11 @@ function NumberForm(p: FormProps & { kind: 'temp' | 'weight' | 'height' }) {
   const n = num(v), bad = n === undefined || n < o.min || n > o.max;
   const start = p.kind === 'temp' ? o.start : last ?? (p.kind === 'weight' ? p.s.person?.weightKg : undefined) ?? o.start;
   return (
-    <Form onSubmit={() => { if (!bad) void save({ kind: p.kind, at: when.iso(), value: n, place, note: note.note }); }}>
+    <Form onSubmit={() => { if (!bad && when.ok) void save({ kind: p.kind, at: when.iso(), value: n, place, note: note.note }); }}>
       <Amount label={t.title} unit={t.unit} value={v} onChange={setV} step={o.step} start={start} digits={o.digits} error={v && bad ? `Проверьте число: от ${fmtNumber(o.min)} до ${o.max} ${t.unit}.` : undefined} />
       {p.kind === 'temp' && <div><Label>Где измеряли? Можно не отмечать</Label><div className="flex flex-wrap gap-2">{PLACES.map((x) => <Chip key={x} on={place === x} onClick={() => setPlace(place === x ? undefined : x)}>{x}</Chip>)}</div></div>}
       {note.view}{when.view}
-      <Save busy={busy} disabled={bad} />
+      <Save busy={busy} disabled={bad || !when.ok} />
     </Form>
   );
 }
@@ -189,7 +202,7 @@ function SymptomForm(p: FormProps) {
   const recent = useLiveQuery(async () => [...new Set((await db.records.where('[kind+at]').between(['symptom', ''], ['symptom', '\uffff']).reverse().limit(30).toArray()).flatMap((r) => r.name ?? []))].slice(0, 4)) ?? [];
   const names = [...new Set([...recent, ...SYMPTOMS])].slice(0, 8);
   return (
-    <Form onSubmit={() => { if (name.trim()) void save({ kind: 'symptom', at: when.iso(), name: name.trim(), value: v, minutes, before: before.trim() || undefined, note: note.note }); }}>
+    <Form onSubmit={() => { if (name.trim() && when.ok) void save({ kind: 'symptom', at: when.iso(), name: name.trim(), value: v, minutes, before: before.trim() || undefined, note: note.note }); }}>
       <div className="grid gap-3"><div className="flex flex-wrap gap-2">{names.map((x) => <Chip key={x} on={name === x} onClick={() => setName(name === x ? '' : x)}>{x}</Chip>)}</div>
         <TextField label="Или напишите своё" value={name} onChange={setName} maxLength={60} /></div>
       <div>
@@ -200,7 +213,7 @@ function SymptomForm(p: FormProps) {
       <div><Label>Сколько длилось</Label><div className="flex flex-wrap gap-2">{LONG.map(([m, l]) => <Chip key={m} on={minutes === m} onClick={() => setMinutes(minutes === m ? undefined : m)}>{l}</Chip>)}</div></div>
       <TextField label="Что было до этого" value={before} onChange={setBefore} placeholder="Еда, прогулка, новое средство" />
       {note.view}{when.view}
-      <Save busy={busy} disabled={!name.trim()} />
+      <Save busy={busy} disabled={!name.trim() || !when.ok} />
       <p className="text-sm text-soft">Если состояние быстро ухудшается, не ждите и звоните <a href="tel:112" className="inline-flex min-h-6 items-center font-semibold text-red underline underline-offset-4">112</a>.</p>
     </Form>
   );
@@ -208,6 +221,7 @@ function SymptomForm(p: FormProps) {
 
 type Mode = NonNullable<TrackRecord['mode']>;
 const clock = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const minutesOfSide = (sec?: number): string => (sec ? String(Math.round(sec / 60)) : '');
 function FeedingForm(p: FormProps) {
   const { toast, fail } = useFeedback();
   const { save, busy } = useSave(p), when = useWhen(p.record), note = useNote(p.record);
@@ -220,7 +234,7 @@ function FeedingForm(p: FormProps) {
   const [ml, setMl] = useState(r?.value ? String(r.value) : '');
   const [milk, setMilk] = useState(r?.mode === 'bottle' ? r.name : undefined);
   const [food, setFood] = useState(r?.mode === 'solid' ? r.name ?? '' : '');
-  const [left, setLeft] = useState(r?.left ? String(Math.round(r.left / 60)) : ''), [right, setRight] = useState(r?.right ? String(Math.round(r.right / 60)) : '');
+  const [left, setLeft] = useState(minutesOfSide(r?.left)), [right, setRight] = useState(minutesOfSide(r?.right));
   if (live === undefined || last === undefined) return <div className="h-72" aria-busy="true" />;
   const shown: Mode = picked || live ? (live && !r ? 'breast' : mode) : last?.mode ?? mode;
   const running = !r && live;
@@ -228,11 +242,16 @@ function FeedingForm(p: FormProps) {
   const act = async (f: () => Promise<unknown>) => { try { await f(); navigator.vibrate?.(12); } catch (e) { fail(e); } };
   const n = num(ml);
   const l = num(left) ?? 0, rr = num(right) ?? 0;
-  const ready = shown === 'breast' ? l + rr > 0 && l <= 180 && rr <= 180 : shown === 'bottle' ? n !== undefined && n > 0 && n <= 1000 : Boolean(food.trim());
+  // The timer keeps seconds: they stay as they are until the minutes themselves are changed.
+  const same = r?.mode === 'breast' && left === minutesOfSide(r.left) && right === minutesOfSide(r.right);
+  const lost = Boolean(running && forgotten(live, now));
+  const ready = shown === 'breast' ? same || l + rr > 0 && l <= 180 && rr <= 180 : shown === 'bottle' ? n !== undefined && n > 0 && n <= 1000 : Boolean(food.trim());
   const submit = () => {
     if (!ready) return;
+    if (lost && live) return void act(async () => { const x = await saveRecord({ ...live, left: l * 60, right: rr * 60, running: undefined, open: undefined, end: undefined }); toast('Кормление записано'); p.onDone(x); });
+    if (!when.ok) return;
     const at = when.iso(), clear = { left: undefined, right: undefined, value: undefined, name: undefined, open: undefined, running: undefined };
-    if (shown === 'breast') void save({ ...clear, kind: 'feeding', mode: 'breast', at, end: undefined, left: l * 60, right: rr * 60, note: note.note });
+    if (shown === 'breast') void save({ ...clear, kind: 'feeding', mode: 'breast', at, ...(same ? { left: r.left, right: r.right, end: at.slice(0, 16) === r.at.slice(0, 16) ? r.end : undefined } : { end: undefined, left: l * 60, right: rr * 60 }), note: note.note });
     else if (shown === 'bottle') void save({ ...clear, kind: 'feeding', mode: 'bottle', at, end: undefined, value: Math.round(n!), name: milk, note: note.note });
     else void save({ ...clear, kind: 'feeding', mode: 'solid', at, end: undefined, name: food.trim(), note: note.note });
   };
@@ -252,7 +271,11 @@ function FeedingForm(p: FormProps) {
       {!running && <Segmented<Mode> label="Вид кормления" value={shown} onChange={(m) => { setMode(m); setPicked(true); }} options={[{ value: 'breast', label: 'Грудь' }, { value: 'bottle', label: 'Бутылка' }, { value: 'solid', label: 'Прикорм' }]} />}
       {shown === 'breast' && !r && <>
         <div className="grid grid-cols-2 gap-3">{breast('left', 'Левая')}{breast('right', 'Правая')}</div>
-        {running ? <>
+        {lost ? <>
+          <p className="text-clay">Таймер идёт с {fmtTime(live!.at)}, похоже, его забыли остановить. Впишите, сколько минут ребёнок ел.</p>
+          <div className="grid grid-cols-2 gap-3"><TextField label="Левая, минут" inputMode="numeric" value={left} onChange={setLeft} /><TextField label="Правая, минут" inputMode="numeric" value={right} onChange={setRight} /></div>
+          <Save busy={busy} disabled={!ready} />
+        </> : running ? <>
           <p className="text-soft">Началось в {fmtTime(live.at)}. Можно закрыть дневник: время считается дальше.</p>
           <Button icon={Check} onClick={() => void act(async () => { const x = await finishFeeding(live); toast('Кормление записано'); p.onDone(x); })}>Закончить кормление</Button>
           <Button variant="quiet" onClick={() => void act(async () => { await db.records.delete(live.id); toast('Запись отменена', { action: { label: 'Вернуть', run: () => void db.records.put(live).catch(fail) } }); p.onDone(); })}>Отменить запись</Button>
@@ -264,7 +287,7 @@ function FeedingForm(p: FormProps) {
           <div className="flex flex-wrap justify-center gap-2">{['Смесь', 'Грудное молоко'].map((x) => <Chip key={x} on={milk === x} onClick={() => setMilk(milk === x ? undefined : x)}>{x}</Chip>)}</div></>}
         {shown === 'solid' && <TextField label="Что дали и сколько" value={food} onChange={setFood} placeholder="Кабачок, 2 ложки" maxLength={120} />}
         {note.view}{when.view}
-        <Save busy={busy} disabled={!ready} />
+        <Save busy={busy} disabled={!ready || !when.ok} />
       </>}
     </Form>
   );
@@ -277,11 +300,11 @@ function DiaperForm(p: FormProps) {
   const [stool, setStool] = useState(p.record?.stool);
   const big = (on: boolean, set: (v: boolean) => void, text: string) => <button type="button" aria-pressed={on} onClick={() => set(!on)} className={cx('press min-h-16 rounded-card border font-semibold', on ? 'border-green bg-green text-on-green' : 'border-edge')}>{text}</button>;
   return (
-    <Form onSubmit={() => void save({ kind: 'diaper', at: when.iso(), wet, stool: dirty ? stool ?? 'Обычный' : undefined, note: note.note })}>
+    <Form onSubmit={() => { if ((wet || dirty) && when.ok) void save({ kind: 'diaper', at: when.iso(), wet, stool: dirty ? stool ?? 'Обычный' : undefined, note: note.note }); }}>
       <div className="grid grid-cols-2 gap-3">{big(wet, setWet, 'Мокрый')}{big(dirty, setDirty, 'Стул')}</div>
       {dirty && <div><Label>Какой? Можно не отмечать</Label><div className="flex flex-wrap gap-2">{STOOL.slice(1).map((x) => <Chip key={x} on={stool === x} onClick={() => setStool(stool === x ? undefined : x)}>{x}</Chip>)}</div></div>}
       {note.view}{when.view}
-      <Save busy={busy} disabled={!wet && !dirty} />
+      <Save busy={busy} disabled={(!wet && !dirty) || !when.ok} />
     </Form>
   );
 }

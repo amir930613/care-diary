@@ -49,3 +49,16 @@ test('the end of a course is announced the day before, breaks have no reminders'
   expect(list.filter((x) => x.body.includes('Завтра последний день курса')).map((x) => x.at.getDate())).toEqual([12]);
   expect(list[0]?.tasks).toEqual(['2026-06-10|a|a']);
 });
+test('a repeat in the same minute is named, because the button marks it too', () => {
+  const b = confirmed({ slots: [{ id: 'a', period: 'morning', time: '09:10' }] });
+  const x = upcoming(src({}, [ins('a'), ins('b', { confirmed: b })], { repeat: { times: 1, every: 10 } }), now, 1).find((p) => p.at.getMinutes() === 10 && p.at.getHours() === 9)!;
+  expect(x.tasks).toHaveLength(2);
+  expect(x.body).toBe('09:10. По схеме: 1 средство. Ещё не отмечено: 1 средство');
+});
+test('repeats never push intakes out of the limit of the phone', () => {
+  const list = upcoming(src({}, [ins('a')], { repeat: { times: 3, every: 10 } }), now, 45), cut = limit(list, 60, now, 45);
+  expect(cut).toHaveLength(60);
+  expect(cut.filter((x) => !x.again)).toHaveLength(45);
+  const few = limit(list.slice(0, 8), 60, now, 45);
+  expect(few).toHaveLength(8);
+});

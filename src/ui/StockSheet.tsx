@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { db } from '../lib/db';
 import { isDateKey } from '../lib/format';
-import { refill } from '../lib/inventory';
+import { countsPacks, refill } from '../lib/inventory';
 import type { Product, Stock } from '../lib/types';
 import { useFeedback } from './feedback';
 import { Button, Sheet, TextField } from './kit';
@@ -51,12 +51,14 @@ export function ReceivedSheet({ p, left, onClose }: { p: Product; left?: number;
   const { toast, fail } = useFeedback();
   const [packs, setPacks] = useState('1');
   const [per, setPer] = useState(p.stock.servings ? String(p.stock.servings.perPack) : '');
-  const n = whole(packs), k = whole(per);
+  const [more, setMore] = useState('');
+  const n = whole(packs), k = whole(per), own = p.stock.quantity !== undefined && !countsPacks(p.stock.unit), plus = num(more);
+  const bad = !n || Boolean(per.trim() && !k) || (own && Boolean(more.trim()) && plus === undefined);
   const save = async () => {
-    if (!n) return;
+    if (bad || !n) return;
     try {
       const old = p.stock;
-      await db.products.update(p.id, { stock: refill(old, left, n, k), updatedAt: new Date().toISOString() });
+      await db.products.update(p.id, { stock: refill(old, left, n, k, undefined, plus), updatedAt: new Date().toISOString() });
       onClose();
       toast('Запас пополнен', { action: { label: 'Отменить', run: () => void db.products.update(p.id, { stock: old }).catch(fail) } });
     } catch (e) { fail(e); }
@@ -65,7 +67,8 @@ export function ReceivedSheet({ p, left, onClose }: { p: Product; left?: number;
     <Sheet open onClose={onClose} title={`Получено: ${p.name}`}><div className="grid gap-4">
       <TextField label="Сколько упаковок" inputMode="numeric" value={packs} onChange={setPacks} error={packs.trim() && !n ? 'Впишите целое число.' : undefined} />
       <TextField label="На сколько приёмов хватает упаковки?" inputMode="numeric" value={per} onChange={setPer} error={per.trim() && !k ? 'Впишите целое число.' : undefined} hint="Можно пропустить. С ответом дневник предупредит, когда заканчивается" />
-      <Button disabled={!n || Boolean(per.trim() && !k)} onClick={() => void save()}>Пополнить запас</Button>
+      {own && <TextField label={`Сколько добавилось, ${p.stock.unit}`} inputMode="decimal" value={more} onChange={setMore} error={more.trim() && plus === undefined ? 'Введите число.' : undefined} hint={`Было ${p.stock.quantity?.toLocaleString('ru-RU')} ${p.stock.unit}. Без ответа это число исчезнет`} />}
+      <Button disabled={bad} onClick={() => void save()}>Пополнить запас</Button>
     </div></Sheet>
   );
 }

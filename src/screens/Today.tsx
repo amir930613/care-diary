@@ -9,7 +9,7 @@ import { go } from '../lib/router';
 import { groupMarks, groupTasks, totals, type Task, type TaskGroup } from '../lib/schedule';
 import { shareText } from '../lib/share';
 import { shiftSummary } from '../lib/summary';
-import { chosen, fmtMinutes, saveRecord, sleepMinutes, stopSleep, tracker } from '../lib/trackers';
+import { chosen, fmtMinutes, forgotten, saveRecord, sleepMinutes, stopSleep, tracker } from '../lib/trackers';
 import type { Settings, TrackerKind, TrackRecord } from '../lib/types';
 import { deviceZone, shiftTimes, zoneChange, zoneName } from '../lib/zone';
 import { openEntry } from '../ui/entry-store';
@@ -138,7 +138,8 @@ function NothingToday({ reg, today }: { reg: Regimen; today: string }) {
 function Asleep({ r, s }: { r: TrackRecord; s: Settings }) {
   const { toast, fail } = useFeedback();
   const now = useNow(20_000).getTime();
-  const wake = async () => { try { await stopSleep(r); navigator.vibrate?.(12); toast('Сон записан', { action: { label: 'Отменить', run: () => void db.records.put(r).catch(fail) } }); } catch (e) { fail(e); } };
+  // Forgotten since yesterday: the form asks when it really ended.
+  const wake = async () => { if (forgotten(r)) return openEntry('sleep'); try { await stopSleep(r); navigator.vibrate?.(12); toast('Сон записан', { action: { label: 'Отменить', run: () => void db.records.put(r).catch(fail) } }); } catch (e) { fail(e); } };
   return (
     <Lift><section className="rise">
       <div className="flex items-start justify-between"><div><p className="text-soft">Спит с {fmtTime(r.at)}</p><p className="mt-0.5 text-3xl leading-tight font-bold tracking-[-0.03em] text-head">{sleepMinutes(r, now) < 1 ? 'только что' : fmtMinutes(sleepMinutes(r, now))}</p></div><Moon size={28} strokeWidth={1.6} className="mt-1 text-soft" aria-hidden /></div>

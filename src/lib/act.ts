@@ -1,6 +1,6 @@
 import { writeLog } from './actions';
 import { activeProfile, db, getSettings } from './db';
-import { countOf, toDateKey } from './format';
+import { countOf, shiftDate, toDateKey } from './format';
 import { prefs } from './prefs';
 import { openProfile } from './profiles';
 import { acksKey, reminderTime, type Acks } from './reminders';
@@ -28,9 +28,12 @@ export async function runAct(): Promise<string | undefined> {
   prefs.set(KEY, null);
   if (Date.now() - a.at > STALE) return undefined;
   const now = new Date(), today = toDateKey(now);
-  const [instructions, versions, settings, logs] = await Promise.all([db.instructions.toArray(), db.versions.toArray(), getSettings(), db.logs.where('date').equals(today).toArray()]);
-  const tasks = buildDay(today, { instructions, versions, settings }, logs, now).filter((t) => a.tasks.includes(t.id));
-  const waiting = tasks.filter((t) => t.state === 'pending');
+  // An evening intake can be marked a little after midnight, so the days come from the intakes themselves.
+  const days = [...new Set(a.tasks.map((t) => t.slice(0, 10)))].filter((d) => d === today || d === shiftDate(today, -1));
+  const [instructions, versions, settings, logs] = await Promise.all([db.instructions.toArray(), db.versions.toArray(), getSettings(), db.logs.where('date').anyOf(days).toArray()]);
+  const tasks = days.flatMap((d) => buildDay(d, { instructions, versions, settings }, logs.filter((l) => l.date === d), now)).filter((t) => a.tasks.includes(t.id));
+  const waiting = tasks.filter((t) => t.state === 'pending' || (a.action === 'done' && t.state === 'unmarked'));
+  if (!waiting.length && tasks.some((t) => t.state === 'unmarked')) return 'Этот день уже закончился. Отметить приём можно в истории';
   if (!waiting.length) return tasks.length ? 'Это уже отмечено раньше' : 'Уведомление устарело, отметок нет';
   if (a.action === 'done') {
     await db.transaction('rw', db.logs, db.instructions, async () => { for (const t of waiting) await writeLog(t, { status: 'done' }); });

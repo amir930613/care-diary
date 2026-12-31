@@ -98,3 +98,8 @@ test('an empty day stays empty and entries of 2.2.0 stand in the same charts', a
   expect(await summary('temp', '2026-06-10', d)).toMatchObject({ value: '37,1 °C', today: true });
   expect(await summary('weight', '2026-06-10', d)).toMatchObject({ today: false });
 });
+test('received packages never turn into millilitres and an old zero does not stay', () => {
+  expect(refill({ quantity: 5, unit: 'мл' }, undefined, 1, undefined, now, 100).quantity).toBe(105);
+  expect(refill({ quantity: 5, unit: 'мл' }, undefined, 1, undefined).quantity).toBeUndefined();
+  expect(refill({ quantity: 0, unit: 'шт.' }, undefined, 1, 60)).toMatchObject({ quantity: 1, servings: { left: 60 } });
+});

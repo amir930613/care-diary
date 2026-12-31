@@ -154,3 +154,44 @@ test('the second profile starts without the film', async ({ page }) => {
   await fillProfile(page, { name: 'Второй' });
   await expect(page.getByRole('heading', { level: 1, name: 'Схема' })).toBeVisible();
 });
+
+test('a forgotten sleep can be ended with its real time, an empty time is refused', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-06-10T20:00:00+02:00'));
+  await onboard(page, false, { name: 'Соня', birth: '2025-12-01' });
+  await plus(page, /^Сон/);
+  await page.getByRole('dialog').getByRole('button', { name: /^Уснул/ }).click();
+  await expect(page.getByText(/^Спит с 20:00/)).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-06-11T21:30:00+02:00'));
+  await page.reload();
+  await page.getByRole('button', { name: /^Проснул/ }).click();
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Время пробуждения').fill('07:10');
+  await form.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(page.getByText(/^Спит с/)).toHaveCount(0);
+  await open(page, '/health/sleep');
+  await page.getByRole('main').getByRole('button', { name: /11 ч 10 мин/ }).first().click();
+  await expect(page.getByLabel('Время засыпания')).toHaveValue('20:00');
+  // A cleared time never turns into «now».
+  await plus(page, /^Подгузник/);
+  await form.getByRole('button', { name: 'Мокрый' }).click();
+  await form.getByRole('button', { name: /^Время: сейчас/ }).click();
+  await form.getByLabel('Время', { exact: true }).fill('');
+  await expect(form.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+});
+
+test('a dose taken before midnight is still mentioned after it', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-06-10T23:50:00+02:00'));
+  await onboard(page, false, { birth: '1990-05-10' });
+  await plus(page, /^Приём по необходимости/);
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Название').fill('Средство');
+  await form.getByLabel('Доза').fill('1 штука');
+  await form.getByRole('button', { name: 'Сохранить' }).click();
+  await form.getByRole('button', { name: 'Принято' }).click();
+  await expect(page.getByText('Приём записан')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-06-11T00:10:00+02:00'));
+  await page.reload();
+  await open(page, '/today');
+  await page.getByRole('button', { name: 'Принято: Средство' }).click();
+  await expect(page.getByText(/Уже отмечено вчера в 23:50/)).toBeVisible();
+});
