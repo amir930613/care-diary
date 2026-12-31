@@ -6,11 +6,13 @@ import { countOf, fmtFrequency, fmtShort, isDateKey, shiftDate, toDateKey, uid, 
 import { PERIOD_LABEL, PERIODS } from '../lib/labels';
 import { acceptPlan, type PlanItem } from '../lib/plan';
 import { prefs } from '../lib/prefs';
+import { brochureFor, CHILD_REMARK, dropsInMix } from '../lib/mix';
+import { ageInMonths, isChild } from '../lib/person';
 import { regionLabel } from '../lib/regions';
 import { go } from '../lib/router';
 import { closeReader, readSheetFile } from '../lib/sheet-file';
 import type { DateKey, Instruction, Product } from '../lib/types';
-import { DoseFields, doseMissing, WhoFields, whoMissing, type Dose, type Who } from '../ui/DoseFields';
+import { DoseFields, doseMissing, pipetteMl, PipetteField, USUAL, WhoFields, whoMissing, type Dose, type Who } from '../ui/DoseFields';
 import { useFeedback } from '../ui/feedback';
 import { useProducts, useRegimen } from '../ui/hooks';
 import { Button, Card, Chip, cx, Fold, List, Notice, Page, Row, Section, TextArea, TextField } from '../ui/kit';
@@ -30,7 +32,7 @@ export function DoctorSheet() {
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
   if (!reg || !products) return <div aria-busy="true" className="min-h-dvh" />;
   const take = (d: Draft | null, file?: Blob) => { prefs.set(KEY, d); setDraft(d); setPhoto(file ? URL.createObjectURL(file) : null); window.scrollTo(0, 0); };
-  return draft ? <CheckSheet key={draft.text} draft={draft} photo={photo} products={products} instructions={reg.instructions} name={reg.settings.personName} again={() => take(null)} rewrite={(text) => take({ ...draft, text, weak: [] })} />
+  return draft ? <CheckSheet key={draft.text} draft={draft} photo={photo} products={products} instructions={reg.instructions} birth={reg.settings.personBirthDate} name={reg.settings.personName} again={() => take(null)} rewrite={(text) => take({ ...draft, text, weak: [] })} />
     : <PickSheet onRead={take} />;
 }
 
@@ -88,7 +90,7 @@ const SOFT: Partial<Record<Ask, string>> = {
 };
 interface View { amounts: string[]; day: string; after?: string; x: SheetItem; e: Edit; ids: string[]; title: string; dose: Dose; slots: SheetSlot[]; weekdays: number[]; start: DateKey; end: string; missing: string[]; soft: string[]; own: boolean; on: boolean }
 
-function CheckSheet({ draft, photo, products, instructions, name, again, rewrite }: { draft: Draft; photo: string | null; products: Product[]; instructions: Instruction[]; name?: string; again: () => void; rewrite: (t: string) => void }) {
+function CheckSheet({ draft, photo, products, instructions, birth, name, again, rewrite }: { draft: Draft; photo: string | null; products: Product[]; instructions: Instruction[]; birth?: DateKey; name?: string; again: () => void; rewrite: (t: string) => void }) {
   const { toast, fail } = useFeedback();
   const [today] = useState(() => toDateKey(new Date()));
   const sheet = useMemo(() => readSheet(draft.text, today), [draft.text, today]);
@@ -99,7 +101,8 @@ function CheckSheet({ draft, photo, products, instructions, name, again, rewrite
   const former = (ids: string[], external: boolean) => active.find((i) => i.confirmed!.external === external && i.productIds.length === ids.length && ids.every((id) => i.productIds.includes(id)));
   const nameOf = (id: string) => products.find((p) => p.id === id)?.name ?? id;
 
-  const ml = Number(pipette.replace(',', '.')) || 0, badPipette = pipette.trim() !== '' && !(ml > 0 && ml <= 20);
+  const ml = pipetteMl(pipette) ?? 0, about = pipette === USUAL, badPipette = pipetteMl(pipette) === null;
+  const months = birth && isChild(birth, today) ? ageInMonths(birth, today) : undefined;
   const views: View[] = sheet.items.map((x, n) => {
     const e = edits[n] ?? {}, ids = e.ids ?? x.productIds, own = !ids.length && !x.maybe.length;
     const slots = e.slots ?? x.slots, weekdays = e.weekdays ?? x.weekdays, start = e.start ?? x.startDate ?? (former(ids, e.external ?? x.external) ? today : first);
@@ -116,11 +119,12 @@ function CheckSheet({ draft, photo, products, instructions, name, again, rewrite
       ...x.asks.flatMap((a) => SOFT[a] ?? []),
       ...(x.asks.includes('time') && slots.length && x.times !== undefined && x.times !== slots.length ? [`В листе ${countOf(x.times, 'раз', 'раза', 'раз')} в день, а время отмечено: ${slots.length}`] : []),
       ...(draft.weak.some((w) => x.source.some((l) => w.includes(l))) ? ['Цифры на снимке прочитаны неуверенно. Сверьте дозу с листом'] : []),
+      ...(dropsInMix(ids, products.map((p) => p.id)) ? ['Капли в смесь с чаем не добавляют. Проверьте лист'] : []),
       ...(own && draft.photo ? ['Название прочитано со снимка. Проверьте буквы'] : []),
       ...(ids.length && former(ids, dose.external) ? [`Уже есть в схеме: ${former(ids, dose.external)!.confirmed!.dose}. Если отметить, новая запись заменит прежнюю`]
         : ids.some((id) => active.some((i) => i.productIds.includes(id))) ? ['Уже есть в схеме. Отметьте, только если нужен ещё один приём'] : []),
     ];
-    return { amounts, day: perDay(dose.dose, slots.length, ml), after: x.after && `Через ${countOf(x.after.minutes, 'минуту', 'минуты', 'минут')} после ${nameOf(x.after.id)}`, x, e, ids, own, title: ids.length ? ids.map(nameOf).join(' + ') : (e.title ?? x.title), dose, slots, weekdays, start, end, missing, soft, on: e.on ?? (!missing.length && !soft.length && !sheet.unconfirmed) };
+    return { amounts, day: perDay(dose.dose, slots.length, ml, about), after: x.after && `Через ${countOf(x.after.minutes, 'минуту', 'минуты', 'минут')} после ${nameOf(x.after.id)}`, x, e, ids, own, title: ids.length ? ids.map(nameOf).join(' + ') : (e.title ?? x.title), dose, slots, weekdays, start, end, missing, soft, on: e.on ?? (!missing.length && !soft.length && !sheet.unconfirmed) };
   });
   const set = (n: number, p: Edit) => setEdits((all) => ({ ...all, [n]: { ...all[n], ...p } }));
   const picked = views.filter((v) => v.on), bad = badPipette || picked.some((v) => v.missing.length > 0 || doseMissing(v.dose));
@@ -148,7 +152,7 @@ function CheckSheet({ draft, photo, products, instructions, name, again, rewrite
         const newId = old ? undefined : uid();
         if (!v.dose.external) for (const id of ids) if (!place.has(id)) place.set(id, { id: old?.id ?? newId!, at: items.length });
         if (v.x.after) waits.push({ at: items.length, ...v.x.after });
-        items.push({ instructionId: old?.id, newId, title: old?.title ?? v.title, confirmed: sheetConfirmed({ productIds: ids, identity: v.title, dose: withPipette(v.dose.dose, ml), ...(v.x.prep ? { prep: { ...v.x.prep, amounts: v.amounts } } : {}), route: v.dose.route, external: v.dose.external, regions: v.dose.regions, slots: v.slots, weekdays: v.weekdays, every: v.x.every, startDate: v.start, endDate: v.end || undefined, source: v.x.source }, who, `Врач назначил для возраста на ${fmtShort(who.date)}`) });
+        items.push({ instructionId: old?.id, newId, title: old?.title ?? v.title, confirmed: sheetConfirmed({ productIds: ids, identity: v.title, dose: withPipette(v.dose.dose, ml, about), ...(v.x.prep ? { prep: { ...v.x.prep, amounts: v.amounts } } : {}), route: v.dose.route, external: v.dose.external, regions: v.dose.regions, slots: v.slots, weekdays: v.weekdays, every: v.x.every, startDate: v.start, endDate: v.end || undefined, source: v.x.source }, who, `Врач назначил для возраста на ${fmtShort(who.date)}`) });
       }
       for (const w of waits) {
         const afterInstructionId = place.get(w.id)?.id ?? active.find((i) => !i.confirmed!.external && i.productIds.includes(w.id))?.id;
@@ -165,12 +169,13 @@ function CheckSheet({ draft, photo, products, instructions, name, again, rewrite
     <Page title="Схема от врача" fallback="/plan" onBack={again} help="sheet" footer={views.length > 0 && <>{problem && <p role="alert" className="text-center text-sm text-red">{problem}</p>}<Button icon={Check} disabled={!picked.length || busy} onClick={() => void save()}>{picked.length ? `Добавить в схему: ${picked.length}` : 'Отметьте средства'}</Button></>}>
       <h2 className="px-1 text-xl leading-tight font-semibold">{views.length ? `Нашлось: ${countOf(views.length, 'средство', 'средства', 'средств')}` : 'Средства не нашлись'}</h2>
       <p className="mt-1.5 mb-4 px-1 text-soft">{views.length ? <>Профиль: <strong className="font-semibold text-ink">{name ?? 'без имени'}</strong>. Сверьте каждую дозу с листом врача.</> : 'Проверьте текст: название средства и доза должны стоять рядом.'}</p>
-      {sheet.unconfirmed && <div className="mb-3"><Notice>В самом листе написано, что это не назначение врача. Поэтому ничего не отмечено заранее. Отметьте только то, что врач разрешил.{ready.length > 0 && <Button small variant="secondary" className="mt-3" onClick={() => setEdits((all) => ({ ...all, ...Object.fromEntries(ready.map(({ n }) => [n, { ...all[n], on: true }])) }))}>Отметить полные строки: {ready.length}</Button>}</Notice></div>}
+      {months !== undefined && months < 12 && views.length > 0 && <div className="mb-3"><Notice tone="red">Ребёнку меньше года. До разрешения педиатра эти средства не давайте: травы, прополис, йод и магний в этом возрасте могут навредить.</Notice></div>}
+      {sheet.unconfirmed && <div className="mb-3"><Notice>В самом листе написано, что это не назначение врача. Поэтому ничего не отмечено заранее. Отметьте только то, что врач разрешил.{ready.length > 0 && !(months !== undefined && months < 12) && <Button small variant="secondary" className="mt-3" onClick={() => setEdits((all) => ({ ...all, ...Object.fromEntries(ready.map(({ n }) => [n, { ...all[n], on: true }])) }))}>Отметить полные строки: {ready.length}</Button>}</Notice></div>}
       {photo && <div className="mb-3"><Fold title="Показать снимок листа"><img src={photo} alt="Снимок листа врача" className="w-full rounded-card" /></Fold></div>}
       {sheet.course && <p className="mb-3 px-1 text-sm text-soft">Срок для всего списка взят из строки «{sheet.course}».</p>}
 
-      {views.length > 0 && <ul className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{views.map((v, n) => <Item key={n} v={v} set={(p) => set(n, p)} tried={tried} products={products} />)}</ul>}
-      {drops && <Card className="mt-3"><TextField label="Объём вашей пипетки, мл" inputMode="decimal" value={pipette} onChange={setPipette} error={badPipette ? 'Число от 0,1 до 20.' : undefined} hint="Необязательно. Дневник пересчитает пипетки в миллилитры" /></Card>}
+      {views.length > 0 && <ul className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{views.map((v, n) => <Item key={n} v={v} set={(p) => set(n, p)} tried={tried} products={products} months={months} />)}</ul>}
+      {drops && <Card className="mt-3"><PipetteField value={pipette} onChange={setPipette} /></Card>}
       {views.length > 0 && <>
         <Card className="mt-3"><TextField label="Первый день" type="date" value={first} onChange={setFirst} hint="Для средств, у которых в листе нет своей даты" /></Card>
         <Section title="Кто назначил"><Card><WhoFields value={who} onChange={setWho} tried={tried} today={today} many /></Card></Section>
@@ -185,7 +190,7 @@ function CheckSheet({ draft, photo, products, instructions, name, again, rewrite
 }
 
 const when = (v: View): ReactNode => <>{v.slots.map((s) => s.time ?? PERIOD_LABEL[s.period].toLowerCase()).join(', ')}{v.x.every ? `, 1 раз в ${countOf(v.x.every, 'день', 'дня', 'дней')}` : v.weekdays.length ? `. ${fmtFrequency(v.slots.length, v.weekdays)}` : ''}{isDateKey(v.end) ? `, до ${fmtShort(v.end)}` : ''}</>;
-function Item({ v, set, tried, products }: { v: View; set: (p: Edit) => void; tried: boolean; products: Product[] }) {
+function Item({ v, set, tried, products, months }: { /** Only for a child. */ months?: number; v: View; set: (p: Edit) => void; tried: boolean; products: Product[] }) {
   const { x, dose } = v, must = tried && v.on && v.missing.length > 0;
   const change = (d: Dose) => set({ dose: d.dose, route: d.route, external: d.external, regions: d.regions, slots: PERIODS.filter((p) => d.periods.includes(p)).flatMap((period) => { const own = v.slots.filter((s) => s.period === period); return own.length ? own : [{ period }]; }) });
   return (
@@ -201,6 +206,10 @@ function Item({ v, set, tried, products }: { v: View; set: (p: Edit) => void; tr
       {v.after && <p className="mt-1 text-sm">{v.after}</p>}
       {v.day && <p className="mt-1 text-sm text-soft">За день: {v.day}</p>}
       <p className="mt-2 text-sm break-words text-soft">В листе: «{x.source.join(' / ')}»</p>
+      {months !== undefined && !dose.external && v.ids.map((id) => {
+        const p = products.find((y) => y.id === id), row = p?.brochure && brochureFor(p.brochure.rows, months), of = v.ids.length > 1 ? `${p?.name}. ` : '';
+        return p?.seller || p?.brochure ? <p key={id} className="mt-1 text-sm break-words text-clay">{of}{row ? `В брошюре продавца (${row.label}): ${row.value.replace(/^По/, 'по')}.` : 'В данных продавца нет дозы для этого возраста.'}{[...(p.brochure?.warnings ?? []), ...(CHILD_REMARK[id] ? [CHILD_REMARK[id]] : [])].map((w) => ` ${w}`)}</p> : null;
+      })}
       {v.missing.length > 0 && <p className={cx('mt-1 text-sm', must ? 'text-red' : 'text-clay')}>Не хватает: {v.missing.join(', ')}.</p>}
       {v.soft.map((s) => <p key={s} className="mt-1 text-sm text-clay">{s}.</p>)}
       {x.guessed && !v.e.slots && <p className="mt-1 text-sm text-soft">Время суток в листе не указано, его поставил дневник.</p>}
@@ -211,7 +220,7 @@ function Item({ v, set, tried, products }: { v: View; set: (p: Edit) => void; tr
         <div><Chip on={v.amounts.every((a) => a === x.prep!.amount)} onClick={() => set({ amounts: v.ids.map(() => x.prep!.amount) })}>По {x.prep.amount} каждого</Chip></div>
         {v.ids.map((id, i) => <TextField key={id} label={`Сколько ${products.find((p) => p.id === id)?.name ?? id}`} value={v.amounts[i] ?? ''} onChange={(a) => set({ amounts: v.amounts.map((y, j) => (j === i ? a : y)) })} error={must && !v.amounts[i]?.trim() ? 'Укажите количество.' : undefined} />)}
       </div>}
-      {x.asks.includes('each') && <div className="mt-3"><p className="mb-2 text-sm">Как сказал врач?</p><div role="group" aria-label="Сколько в нос и под язык" className="flex flex-wrap gap-2">{(x.readings ?? []).map((d) => <Chip key={d} on={dose.dose === d} onClick={() => set({ dose: d })}>{d}</Chip>)}</div></div>}
+      {x.readings && <div className="mt-3"><p className="mb-2 text-sm">Как сказал врач?</p><div role="group" aria-label="Как сказал врач" className="flex flex-wrap gap-2">{x.readings.map((d) => <Chip key={d} on={dose.dose === d} onClick={() => set({ dose: d })}>{d}</Chip>)}</div></div>}
       <details className="group" open={must || undefined}><summary className="flex min-h-12 items-center gap-1.5 text-sm font-medium text-green">Изменить</summary><div className="grid gap-6 pb-3">
         {v.own && <TextField label="Название" value={v.title} onChange={(title) => set({ title })} />}
         {x.asks.includes('days') || v.weekdays.length > 0 ? <div><p className="mb-2 font-medium">Дни недели</p><div role="group" aria-label="Дни недели" className="flex flex-wrap gap-2">{WEEKDAY_ORDER.map((d) => <Chip key={d} on={v.weekdays.includes(d)} onClick={() => set({ weekdays: v.weekdays.includes(d) ? v.weekdays.filter((y) => y !== d) : [...v.weekdays, d] })}>{weekdayShort(d)}</Chip>)}</div></div> : null}

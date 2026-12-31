@@ -1,5 +1,6 @@
 import { countOf, fromDateKey, isDateKey, isTimeKey, shiftDate } from './format';
 import { PERIODS } from './labels';
+import { solution } from './mix';
 import type { Confirmed, DateKey, Period } from './types';
 
 /**
@@ -302,6 +303,7 @@ function read(p: Part, today: DateKey): SheetItem {
   else if (!slots.length && times === 3) { slots = PERIODS.map((period) => ({ period })); guessed = true; }
   else if (!slots.length || (times !== undefined && times !== slots.length)) asks.add('time');
 
+  const wholeDay = has(re('в\\s+течение\\s+дня'), fold(p.text));
   let routes = ROUTE.filter(([, s]) => has(re(s), f)).map(([r]) => r);
   if (p.ext) routes = ['На кожу']; else if (prep && !routes.length) routes = ['Внутрь'];
   const external = routes.includes('На кожу');
@@ -328,7 +330,9 @@ function read(p: Part, today: DateKey): SheetItem {
   if (/^(?:по\s+)?[\d/.,½¼¾\s-]+пипет/i.test(dose)) dose = dose.replace(/\s+приготовленного\s+раствора$/i, '');
   let readings: string[] | undefined;
   const single = /^(?:по\s+)?(?:1|одн[а-я]+)\s+кап[а-я]*\s+(?:в\s+нос(?:ик)?\s+и\s+под\s+язык|под\s+язык\s+и\s+в\s+нос(?:ик)?)$/i.test(dose);
-  if (routes.includes('В нос') && routes.includes('Под язык') && dose && [...fold(dose).matchAll(DOSE)].length === 1) { asks.add('each'); if (single) readings = ['1 капля в нос и 1 капля под язык', 'по 1 капле в каждую ноздрю и 1 капля под язык']; }
+  if (routes.includes('В нос') && routes.includes('Под язык') && dose && [...fold(dose).matchAll(DOSE)].length === 1) { asks.add('each'); if (single) readings = ['1 капля в одну ноздрю и 1 капля под язык', '1 капля в нос и 1 капля под язык', 'по 1 капле в каждую ноздрю и 1 капля под язык']; }
+  // «50 мл воды в течение дня» without the size of one portion can mean the whole glass during the day.
+  if (prep && p.noGive && !dose && wholeDay) readings = [`${prep.water} в течение дня${meals.length ? `, ${meals.join(', ')}` : ''}`];
   if (dose && meals.length) dose += `, ${meals.join(', ')}`;
   if (!dose) asks.add('dose');
   if (dose.length > 160) { dose = dose.slice(0, 160); asks.add('condition'); }
@@ -371,10 +375,7 @@ export function sheetConfirmed(x: Ready, who: { clinician: string; date: DateKey
   const slots = x.slots.map((s, i) => ({ id: x.slots.filter((y) => y.period === s.period).length > 1 ? `${s.period}-${i}` : s.period, period: s.period, ...(s.time ? { time: s.time } : {}) }));
   const turns: DateKey[] = [];
   if (x.every && x.endDate) for (let d = x.startDate; d <= x.endDate && turns.length < MAX_TURNS; d = shiftDate(d, x.every)) turns.push(d);
-  const prep = x.prep && {
-    amounts: x.productIds.map((productId, i) => ({ productId, amount: x.prep!.amounts[i]?.trim() ?? '' })), waterVolume: x.prep.water, ...(x.prep.temperature ? { temperature: x.prep.temperature } : {}),
-    steps: ['Налить воду', x.productIds.length > 1 ? 'Добавить оба средства' : 'Добавить средство', 'Размешать', ...(x.prep.temperature ? ['Остудить: в листе указана температура приготовления, а не приёма'] : []), 'Дать нужное количество'], administrationAmount: x.dose.trim(),
-  };
+  const prep = x.prep && solution(x.productIds, x.prep.amounts, x.prep.water, x.prep.temperature, x.dose);
   return {
     ...(prep ? { preparation: prep } : {}), ...(x.followUp ? { followUp: x.followUp } : {}),
     productIds: x.productIds, identity: x.identity, dose: x.dose.trim(), route: x.route.trim(), slots, weekdays: x.weekdays, startDate: x.startDate, ...(x.endDate ? { endDate: x.endDate } : {}),
@@ -383,17 +384,17 @@ export function sheetConfirmed(x: Ready, who: { clinician: string; date: DateKey
   };
 }
 /** «По 2 пипетки» with a known pipette becomes «по 2 пипетки (2 мл)». Only multiplies; ranges and fractions stay as written. */
-export function withPipette(dose: string, ml: number): string {
+export function withPipette(dose: string, ml: number, about = false): string {
   const m = /^((?:по\s+)?(\d{1,2})\s+пипет[а-яё]*)(?!\s*\()/i.exec(dose);
-  return m && ml > 0 && ml <= 20 ? `${m[1]} (${fmtMl(Number(m[2]) * ml)} мл)${dose.slice(m[0].length)}` : dose;
+  return m && ml > 0 && ml <= 20 ? `${m[1]} (${about ? 'примерно ' : ''}${fmtMl(Number(m[2]) * ml)} мл)${dose.slice(m[0].length)}` : dose;
 }
 const fmtMl = (n: number): string => String(Math.round(n * 100) / 100).replace('.', ',');
 /** What a day adds up to, for a plain count of drops or pipettes only. */
-export function perDay(dose: string, times: number, ml = 0): string {
+export function perDay(dose: string, times: number, ml = 0, about = false): string {
   const m = /^(?:по\s+)?(\d{1,3})\s+(кап|пипет)[а-яё]*$/i.exec(dose.trim());
   if (!m || times < 2) return '';
   const n = Number(m[1]) * times, drops = m[2]!.toLowerCase() === 'кап';
-  return `${drops ? countOf(n, 'капля', 'капли', 'капель') : countOf(n, 'пипетка', 'пипетки', 'пипеток')}${!drops && ml > 0 && ml <= 20 ? `, ${fmtMl(n * ml)} мл` : ''}`;
+  return `${drops ? countOf(n, 'капля', 'капли', 'капель') : countOf(n, 'пипетка', 'пипетки', 'пипеток')}${!drops && ml > 0 && ml <= 20 ? `, ${about ? 'примерно ' : ''}${fmtMl(n * ml)} мл` : ''}`;
 }
 /** The first weekday of a course, used to explain a weekly intake. */
 export const weekdayOf = (d: DateKey): number => fromDateKey(d).getDay();

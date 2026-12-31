@@ -6,7 +6,17 @@ import { Chip, TextField } from './kit';
 export type Dose = Omit<DoctorEntry, 'productIds'>;
 export const BLANK: Dose = { dose: '', route: '', periods: [], external: false, regions: [] };
 export const doseMissing = (d: Dose): boolean => !d.dose.trim() || !d.route.trim() || !d.periods.length || (d.external && !d.regions.length);
-const ROUTES = ['Под язык', 'Внутрь', 'В нос', 'На кожу'];
+const ROUTES = ['В нос', 'Под язык', 'Внутрь', 'На слизистую рта', 'На кожу'];
+/** «В нос и под язык» is two answers; words the diary does not know stay one answer of their own. */
+const routesOf = (route: string): string[] => { const l = route.split(/\s+и\s+|,\s*/).map((x) => ROUTES.find((r) => r.toLowerCase() === x.trim().toLowerCase())); return l.every((x): x is string => Boolean(x)) ? l : route ? [route] : []; };
+const joinRoutes = (l: string[]): string => l.map((r, i) => (i ? `${i === l.length - 1 ? ' и ' : ', '}${r.toLowerCase()}` : r)).join('');
+/** Null = not a volume of a pipette. The usual one is an estimate and is always shown as such. */
+export const USUAL = 'примерно 1';
+export const pipetteMl = (v: string): number | null => { const t = v.trim().replace(',', '.'); if (!t) return 0; if (t === USUAL) return 1; const n = Number(t); return n > 0 && n <= 20 ? n : null; };
+export const PipetteField = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+  <div className="grid gap-2"><TextField label="Объём вашей пипетки, мл" inputMode="decimal" value={value} onChange={onChange} error={pipetteMl(value) === null ? 'Число от 0,1 до 20.' : undefined} hint="Необязательно. Точный объём покажет шприц без иглы: наберите в пипетку воды и вытяните её шприцем" />
+    <div><Chip on={value === USUAL} onClick={() => onChange(value === USUAL ? '' : USUAL)}>Не знаю, примерно 1 мл</Chip></div></div>
+);
 
 function Choice<T extends string>({ label, options, on, toggle, error }: { label: string; options: { value: T; label: string }[]; on: T[]; toggle: (v: T) => void; error?: string }) {
   return (
@@ -18,15 +28,21 @@ function Choice<T extends string>({ label, options, on, toggle, error }: { label
 }
 
 /** The three everyday questions: how much, how and when. Nothing is ever filled in for the user. */
-export function DoseFields({ value: v, onChange, tried, first = [], skinOnly, doctor }: { value: Dose; onChange: (d: Dose) => void; tried: boolean; first?: string[]; skinOnly?: boolean; doctor: boolean }) {
+export function DoseFields({ value: v, onChange, tried, first = [], skinOnly, drink, doctor }: { /** A drink is never put on the skin or into the nose. */ drink?: boolean; value: Dose; onChange: (d: Dose) => void; tried: boolean; first?: string[]; skinOnly?: boolean; doctor: boolean }) {
   const set = (p: Partial<Dose>) => onChange({ ...v, ...p });
   const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
-  const routes = skinOnly ? ['На кожу'] : v.route && !ROUTES.includes(v.route) ? [v.route, ...ROUTES] : ROUTES;
+  const on = routesOf(v.route), base = drink ? ['Под язык', 'Внутрь'] : ROUTES;
+  const routes = skinOnly ? ['На кожу'] : [...on.filter((r) => !ROUTES.includes(r)), ...base];
+  const pick = (r: string) => {
+    if (r === 'На кожу') { set(v.external ? { route: '', external: false } : { route: r, external: true }); return; }
+    const next = flip(on.filter((x) => ROUTES.includes(x) && x !== 'На кожу'), r);
+    set({ route: joinRoutes(ROUTES.filter((x) => next.includes(x))), external: false });
+  };
   const regions = [...REGIONS].sort((a, b) => Number(first.includes(b.id)) - Number(first.includes(a.id)));
   return (
     <div className="grid gap-6">
-      <TextField label={doctor ? 'Доза от врача' : 'Доза'} value={v.dose} onChange={(dose) => set({ dose })} error={tried && !v.dose.trim() ? 'Укажите дозу.' : undefined} hint={doctor ? 'Как сказал врач, например в каплях или миллилитрах' : undefined} />
-      <Choice label="Как" options={routes.map((r) => ({ value: r, label: r }))} on={[v.route]} toggle={(route) => set({ route, external: route === 'На кожу' })} error={tried && !v.route ? 'Выберите способ.' : undefined} />
+      <TextField label={doctor ? 'Доза от врача' : 'Доза'} value={v.dose} onChange={(dose) => set({ dose })} error={tried && !v.dose.trim() ? 'Укажите дозу.' : undefined} hint={on.length > 1 ? 'Напишите, сколько на каждый способ, например в нос и под язык' : doctor ? 'Как сказал врач, например в каплях или миллилитрах' : undefined} />
+      <Choice label="Как (можно несколько)" options={routes.map((r) => ({ value: r, label: r }))} on={on} toggle={pick} error={tried && !v.route ? 'Выберите способ.' : undefined} />
       {v.external && <Choice label="Куда наносить" options={regions.map((r) => ({ value: r.id, label: r.label }))} on={v.regions} toggle={(r) => set({ regions: flip(v.regions, r) })} error={tried && !v.regions.length ? 'Выберите область.' : undefined} />}
       <Choice label="Когда" options={PERIODS.map((p) => ({ value: p, label: PERIOD_LABEL[p] }))} on={v.periods} toggle={(p) => set({ periods: flip(v.periods, p) })} error={tried && !v.periods.length ? 'Выберите время.' : undefined} />
     </div>

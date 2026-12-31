@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { brochureFor, dropsInMix } from '../../src/lib/mix';
 import { perDay, readSheet, sheetConfirmed, withPipette } from '../../src/lib/doctor-text';
 
 /** The layout people actually send: tables for each time of day, places on the body, open questions at the end. Invented amounts. */
@@ -58,7 +59,7 @@ describe('a scheme in tables', () => {
   });
   it('asks how one drop is divided between two ways', () => {
     expect(get('nigari')).toMatchObject({ dose: '1 капля под язык и в носик', route: 'В нос и под язык', asks: ['each'] });
-    expect(get('nigari').readings).toHaveLength(2);
+    expect(get('nigari').readings).toHaveLength(3);
     expect(get('boswellia')).toMatchObject({ dose: '4 капли', route: 'На слизистую рта', asks: [] });
   });
   it('keeps the interval and the doubts of the sheet', () => {
@@ -96,5 +97,15 @@ describe('a scheme in tables', () => {
     const c = sheetConfirmed({ productIds: ['gule', 'doula'], identity: 'x', dose: 'По 3 пипетки', route: 'Внутрь', external: false, regions: [], slots: [{ period: 'morning' }], weekdays: [], startDate: '2027-01-01', source: ['x'], prep: { ...get('gule').prep!, amounts: ['1 г', '2 г'] } }, { clinician: 'П', date: '2026-12-31' }, 'x');
     expect(c.preparation).toMatchObject({ amounts: [{ productId: 'gule', amount: '1 г' }, { productId: 'doula', amount: '2 г' }], waterVolume: '40 мл', temperature: '45 °С', administrationAmount: 'По 3 пипетки' });
     expect(c.preparation!.steps.some((x) => x.startsWith('Остудить'))).toBe(true);
+  });
+  it('finds the line of the brochure for the age and never takes a neighbour', () => {
+    const rows = ['6–12 месяцев', '1–3 года', '3–7 лет', 'С 12 лет и взрослые'].map((label) => ({ label, value: label }));
+    expect([5, 6, 11, 12, 35, 36, 200].map((m) => brochureFor(rows, m)?.label)).toEqual([undefined, '6–12 месяцев', '6–12 месяцев', '1–3 года', '1–3 года', '3–7 лет', undefined]);
+    expect(brochureFor([{ label: '6 месяцев – 3 года', value: 'x' }], 6)?.value).toBe('x');
+  });
+  it('marks an estimated pipette as an estimate', () => {
+    expect(withPipette('По 2 пипетки', 1, true)).toBe('По 2 пипетки (примерно 2 мл)');
+    expect(dropsInMix(['gule', 'doula'], ['gule', 'doula'])).toBe(true);
+    expect(dropsInMix(['gule', 'shield'], ['gule', 'shield'])).toBe(false);
   });
 });

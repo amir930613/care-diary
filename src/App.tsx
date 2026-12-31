@@ -41,6 +41,7 @@ const HelpAnswer = lazy(() => help().then((m) => ({ default: m.HelpAnswer })));
 const AskScreen = lazy(() => help().then((m) => ({ default: m.AskScreen })));
 const RequestScreen = lazy(() => help().then((m) => ({ default: m.Request })));
 const CheckScreen = lazy(() => import('./screens/Check').then((m) => ({ default: m.CheckScreen })));
+const Mix = lazy(() => import('./screens/Mix').then((m) => ({ default: m.Mix })));
 const DoctorSheet = lazy(() => import('./screens/DoctorSheet').then((m) => ({ default: m.DoctorSheet })));
 const Guide = lazy(() => import('./guide/Guide').then((m) => ({ default: m.Guide })));
 /** A screen of its own chunk, by the name it is exported under. */
@@ -62,7 +63,7 @@ const TABS = [
   { path: '/settings', label: 'Ещё', icon: Menu, owns: ['settings', 'reminders', 'check', 'import', 'backup', 'install', 'about', 'help', 'request', 'emergency', 'lock', 'phone', 'accept', 'lesson', 'lessons'] },
 ];
 /** Forms take the whole screen, so the only way on is their own button. */
-const FOCUS = ['plan', 'doctor', 'add', 'edit', 'verify', 'profile', 'night', 'share', 'accept', 'lesson', 'breathe'];
+const FOCUS = ['plan', 'doctor', 'mix', 'add', 'edit', 'verify', 'profile', 'night', 'share', 'accept', 'lesson', 'breathe'];
 const isForm = (path: string): boolean => FOCUS.includes(path.split(/[/?]/)[1] ?? '') || /^\/(cards\/\w+\/new|card\/[^/]+\/edit|emergency\/edit|health\/own\/.+|prep\/.+)/.test(path);
 
 type Params = Record<string, string>;
@@ -74,7 +75,7 @@ const ROUTES: [string, (p: Params, path: string) => ReactNode][] = [
   ['/prep', () => <PrepList />], ['/prep/:id', (p) => <PrepScreen id={p.id ?? ''} />], ['/body', () => <BodyMap />], ['/inventory', () => <Inventory />],
   ['/day/:date', (p) => (isDateKey(p.date) ? <DayScreen date={p.date} /> : <NotFound />)], ['/stats', () => <Stats />], ['/report', () => <ReportScreen />],
   ['/journal/new', (_, path) => <JournalEdit date={query(path).get('date')} />], ['/journal/charts', () => <JournalCharts />], ['/journal/:id', (p) => <JournalEdit id={p.id ?? ''} />],
-  ['/plan', () => <Plan />], ['/doctor', () => <DoctorSheet />], ['/add/:id', (p) => <DoseScreen productId={p.id ?? ''} />], ['/edit/:id', (p) => <DoseScreen entryId={p.id ?? ''} />], ['/profiles', () => <Profiles />], ['/profile', () => <ProfileEdit />],
+  ['/plan', () => <Plan />], ['/doctor', () => <DoctorSheet />], ['/mix', () => <Mix />], ['/add/:id', (p) => <DoseScreen productId={p.id ?? ''} />], ['/edit/:id', (p) => <DoseScreen entryId={p.id ?? ''} />], ['/profiles', () => <Profiles />], ['/profile', () => <ProfileEdit />],
   ['/reminders', () => <Reminders />], ['/import', () => <ImportScreen />], ['/backup', () => <Backup />], ['/install', () => <Install />], ['/about', () => <About />],
   ['/help', () => <Help />], ['/help/:id', (p) => <HelpAnswer id={p.id ?? ''} />], ['/request', (_, path) => <RequestScreen topic={query(path).get('topic')} />], ['/ask', () => <AskScreen />], ['/check', () => <CheckScreen />],
   ['/medcard', () => <MedCard />], ['/child', () => <Moments />], ['/cards/:kind', (p) => <CardList kind={p.kind ?? ''} />], ['/cards/:kind/new', (p) => <CardEdit kind={p.kind ?? ''} />], ['/card/:id', (p) => <CardScreen id={p.id ?? ''} />], ['/card/:id/edit', (p, path) => <CardEdit id={p.id ?? ''} done={query(path).get('done') === '1'} />],

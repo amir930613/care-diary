@@ -117,3 +117,48 @@ test('tables, pipettes, a mixture and an interval become a schedule', async ({ p
   await expect(page.locator('main')).toContainText('2 г');
   await expect(page.locator('main')).toContainText('45 °С');
 });
+
+test('two teas are mixed and two ways of taking are chosen together', async ({ page }) => {
+  await onboard(page, false);
+  await open(page, '/mix');
+  const teas = page.getByRole('group', { name: 'Чаи' });
+  await expect(teas.getByRole('button', { name: 'DOULA' })).toHaveCount(0);
+  await teas.getByRole('button', { name: 'SHIELD' }).click();
+  await teas.getByRole('button', { name: 'GÜLE GÜLE MATCHA' }).click();
+  await page.getByRole('button', { name: 'Добавить в схему' }).click();
+  await expect(page.getByText('Заполните отмеченные поля.')).toBeVisible();
+  await page.getByLabel('Сколько SHIELD').fill('1 г');
+  await page.getByLabel('Сколько GÜLE GÜLE MATCHA').fill('2 г');
+  await page.getByLabel('Сколько воды').fill('40 мл');
+  await page.getByLabel('Доза от врача').fill('3 пипетки');
+  await page.getByRole('button', { name: 'Не знаю, примерно 1 мл' }).click();
+  await page.getByRole('button', { name: 'Утро' }).click();
+  await page.getByLabel('Имя врача или документ').fill('Петрова А. А.');
+  await page.getByRole('checkbox', { name: /Врач знает возраст/ }).check();
+  await page.getByRole('button', { name: 'Добавить в схему' }).click();
+  await expect(page.locator('main')).toContainText('3 пипетки (примерно 3 мл)');
+
+  await open(page, '/add/optik');
+  const how = page.getByRole('group', { name: /^Как/ });
+  await how.getByRole('button', { name: 'Под язык' }).click();
+  await how.getByRole('button', { name: 'В нос' }).click();
+  await expect(how.getByRole('button', { pressed: true })).toHaveCount(2);
+  await how.getByRole('button', { name: 'На кожу' }).click();
+  await expect(how.getByRole('button', { pressed: true })).toHaveCount(1);
+  await how.getByRole('button', { name: 'Под язык' }).click();
+  await how.getByRole('button', { name: 'В нос' }).click();
+  await page.getByLabel('Доза от врача').fill('4 капли в нос и 3 под язык');
+  await page.getByRole('button', { name: 'Утро' }).click();
+  await page.getByLabel('Имя врача или документ').fill('Петрова А. А.');
+  await page.getByRole('checkbox', { name: /Врач знает возраст/ }).check();
+  await page.getByRole('button', { name: 'Добавить в схему' }).click();
+  await expect(page.locator('main')).toContainText('в нос и под язык');
+});
+
+test('a child under one year sees the warning and the line of the brochure', async ({ page }) => {
+  await onboard(page, false, { birth: '2025-12-01' });
+  await open(page, '/doctor');
+  await paste(page, 'DOULA 3 капли под язык утром');
+  await expect(page.getByText(/Ребёнку меньше года/)).toBeVisible();
+  await expect(page.locator('main')).toContainText('В брошюре продавца (6–12 месяцев)');
+});
