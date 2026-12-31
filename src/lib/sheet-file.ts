@@ -52,7 +52,8 @@ async function recognize(c: HTMLCanvasElement): Promise<Read> {
   const { data } = await (await ocr()).recognize(c, { rotateAuto: true }, { text: true, blocks: true });
   const text: string[] = [], weak: string[] = [];
   for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) {
-    const line = l.text.trim();
+    // «ч. л.» is often read as «4. л.»; after a number it can be nothing else.
+    const line = l.text.trim().replace(/(\d|[½¼¾])(\s+)4(\.\s?|\s)л(?![а-яё])/gu, '$1$2ч$3л');
     if (!line || l.confidence < 25) continue;
     text.push(line);
     if (l.words.some((w) => /\d|[½¼¾]/.test(w.text) && w.confidence < SURE)) weak.push(line);

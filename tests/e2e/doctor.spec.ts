@@ -48,6 +48,20 @@ test('what the sheet leaves out is asked and an unclear name is chosen', async (
   await expect(page.getByTestId('task').first()).toContainText('MATCHA');
 });
 
+test('a newer sheet replaces the old entry instead of doubling it', async ({ page }) => {
+  await onboard(page, false);
+  for (const [dose, n] of [['2 капли', 0], ['3 капли', 1]] as const) {
+    await open(page, '/doctor');
+    await paste(page, `DOULA ${dose} под язык утром\nВрач Петрова А. А.`);
+    if (n) { await expect(page.getByText(/Уже есть в схеме: 2 капли/)).toBeVisible(); await page.getByRole('checkbox', { name: 'DOULA' }).check(); }
+    await page.getByRole('checkbox', { name: /Врач знает возраст/ }).check();
+    await page.getByRole('button', { name: 'Добавить в схему: 1' }).click();
+    await expect(page.getByTestId('task').first()).toContainText(dose);
+  }
+  await expect(page.getByTestId('task')).toHaveCount(1);
+  await expect(page.locator('main')).not.toContainText('2 капли');
+});
+
 test('a photo is read on the device and nothing leaves it', async ({ page }) => {
   test.setTimeout(60_000);
   const away: string[] = [];

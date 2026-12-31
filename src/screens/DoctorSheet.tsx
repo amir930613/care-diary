@@ -92,12 +92,14 @@ function CheckSheet({ draft, photo, products, instructions, name, again, rewrite
   const sheet = useMemo(() => readSheet(draft.text, today), [draft.text, today]);
   const [edits, setEdits] = useState<Record<number, Edit>>({}), [first, setFirst] = useState(() => (new Date().getHours() < 9 ? today : shiftDate(today, 1)));
   const [who, setWho] = useState<Who>(() => ({ clinician: doctorName(draft.text), date: today, agreed: false })), [tried, setTried] = useState(false), [busy, setBusy] = useState(false), [fix, setFix] = useState<string | null>(null);
-  const taken = new Set(instructions.filter((i) => i.status === 'confirmed' || i.status === 'paused').flatMap((i) => i.productIds));
+  const active = instructions.filter((i) => i.confirmed && (i.status === 'confirmed' || i.status === 'paused'));
+  /** A newer sheet of the doctor takes the place of the old entry; its earlier version and marks stay in the history. */
+  const former = (ids: string[], external: boolean) => active.find((i) => i.confirmed!.external === external && i.productIds.length === ids.length && ids.every((id) => i.productIds.includes(id)));
   const nameOf = (id: string) => products.find((p) => p.id === id)?.name ?? id;
 
   const views: View[] = sheet.items.map((x, n) => {
     const e = edits[n] ?? {}, ids = e.ids ?? x.productIds, own = !ids.length && !x.maybe.length;
-    const slots = e.slots ?? x.slots, weekdays = e.weekdays ?? x.weekdays, start = e.start ?? x.startDate ?? first;
+    const slots = e.slots ?? x.slots, weekdays = e.weekdays ?? x.weekdays, start = e.start ?? x.startDate ?? (former(ids, e.external ?? x.external) ? today : first);
     const end = e.end ?? x.endDate ?? (x.days ? shiftDate(start, x.days - 1) : '');
     const dose: Dose = { dose: e.dose ?? x.dose, route: e.route ?? x.route, external: e.external ?? x.external, regions: e.regions ?? x.regions, periods: PERIODS.filter((p) => slots.some((s) => s.period === p)) };
     const missing = [
@@ -109,7 +111,8 @@ function CheckSheet({ draft, photo, products, instructions, name, again, rewrite
       ...(x.asks.includes('time') && slots.length && x.times !== undefined && x.times !== slots.length ? [`В листе ${countOf(x.times, 'раз', 'раза', 'раз')} в день, а время отмечено: ${slots.length}`] : []),
       ...(draft.weak.some((w) => x.source.some((l) => w.includes(l))) ? ['Цифры на снимке прочитаны неуверенно. Сверьте дозу с листом'] : []),
       ...(own && draft.photo ? ['Название прочитано со снимка. Проверьте буквы'] : []),
-      ...(ids.some((id) => taken.has(id)) ? ['Уже есть в схеме. Отметьте, только если нужен второй приём'] : []),
+      ...(ids.length && former(ids, dose.external) ? [`Уже есть в схеме: ${former(ids, dose.external)!.confirmed!.dose}. Если отметить, новая запись заменит прежнюю`]
+        : ids.some((id) => active.some((i) => i.productIds.includes(id))) ? ['Уже есть в схеме. Отметьте, только если нужен ещё один приём'] : []),
     ];
     return { x, e, ids, own, title: ids.length ? ids.map(nameOf).join(' + ') : (e.title ?? x.title), dose, slots, weekdays, start, end, missing, soft, on: e.on ?? (!missing.length && !soft.length) };
   });
@@ -131,7 +134,7 @@ function CheckSheet({ draft, photo, products, instructions, name, again, rewrite
           if (same) ids = [same.id];
           else { const id = `own-${uid()}`; await db.products.add({ id, code: '', name: title, ruName: title, order: ++order, identity: 'known', catalogNote: 'Добавлено из листа врача', stock: {}, updatedAt: new Date().toISOString() }); made.push(id); ids = [id]; }
         }
-        const old = instructions.find((i) => i.status === 'needs' && !used.has(i.id) && (i.section === 'external') === v.dose.external && i.productIds.length === ids.length && ids.every((id) => i.productIds.includes(id)));
+        const before = former(ids, v.dose.external), old = before && !used.has(before.id) ? before : instructions.find((i) => i.status === 'needs' && !used.has(i.id) && (i.section === 'external') === v.dose.external && i.productIds.length === ids.length && ids.every((id) => i.productIds.includes(id)));
         if (old) used.add(old.id);
         items.push({ instructionId: old?.id, title: old?.title ?? v.title, confirmed: sheetConfirmed({ productIds: ids, identity: v.title, dose: v.dose.dose, route: v.dose.route, external: v.dose.external, regions: v.dose.regions, slots: v.slots, weekdays: v.weekdays, every: v.x.every, startDate: v.start, endDate: v.end || undefined, source: v.x.source }, who, `Врач назначил для возраста на ${fmtShort(who.date)}`) });
       }
