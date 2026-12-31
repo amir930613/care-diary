@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Bell, CalendarClock, Check, ChevronDown, ChevronRight, CircleAlert, Globe, HeartPulse, ListChecks, Moon, Pill, Sun, X } from 'lucide-react';
+import { Bell, CalendarClock, Check, ChevronDown, ChevronRight, CircleAlert, Globe, HeartPulse, ListChecks, Moon, NotebookPen, Pill, Smile, Sun, Thermometer, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { db, patchSettings } from '../lib/db';
 import { countOf, fmtDay, fmtTime, fmtWeekday, toDateKey, toTimeKey } from '../lib/format';
@@ -18,6 +18,7 @@ import { Hint } from '../ui/Hint';
 import { useDay, useNow, useProducts, useRegimen, useStock, type Regimen } from '../ui/hooks';
 import { Button, cx, IconButton, Lift } from '../ui/kit';
 import { useAttention } from '../ui/attention';
+import { NoteSheet } from '../ui/NoteSheet';
 import { ProductThumbs } from '../ui/photos';
 import { Ribbon, ribbonMarks } from '../ui/Ribbon';
 import { HeroTask, MISSED, TaskCard, useTaskActions } from '../ui/TaskCard';
@@ -66,6 +67,7 @@ export function Today() {
       {groups.map((g) => <Group key={g.key} g={g} hero={hero} mark={marks[g.key]} now={now} />)}
       <PrnRows today={today} />
       <Attention reg={reg} />
+      {used && <Jot today={today} />}
       <p className="mt-9 flex gap-2.5 text-sm text-soft"><HeartPulse size={19} className="shrink-0" aria-hidden /><span>Дневник не заменяет врача. Если стало хуже, обратитесь к врачу или звоните <a href="tel:112" className="inline-flex min-h-6 items-center font-semibold underline underline-offset-4">112</a>.</span></p>
     </>
   );
@@ -140,6 +142,17 @@ function Asleep({ r, s }: { r: TrackRecord; s: Settings }) {
       <div className="flex items-start justify-between"><div><p className="text-soft">Спит с {fmtTime(r.at)}</p><p className="mt-0.5 text-3xl leading-tight font-bold tracking-[-0.03em] text-head">{sleepMinutes(r, now) < 1 ? 'только что' : fmtMinutes(sleepMinutes(r, now))}</p></div><Moon size={28} strokeWidth={1.6} className="mt-1 text-soft" aria-hidden /></div>
       <Button className="mt-4 h-15 w-full text-lg!" icon={Sun} onClick={() => void wake()}>{she(s, 'Проснулся', 'Проснулась')}</Button>
     </section></Lift>
+  );
+}
+
+/** What is worth writing down besides the intakes. It lands in the calendar. */
+function Jot({ today }: { today: string }) {
+  const [note, setNote] = useState(false);
+  return (
+    <section className="mt-7"><Title>Записать</Title>
+      <div className="grid grid-cols-3 gap-2">{([[Smile, 'Состояние', () => openEntry('feel')], [Thermometer, 'Температура', () => openEntry('temp')], [NotebookPen, 'Заметка', () => setNote(true)]] as const).map(([Icon, l, f]) => <button key={l} type="button" onClick={f} className="press grid min-h-[76px] min-w-0 place-content-center justify-items-center gap-1.5 rounded-card bg-surface text-sm font-semibold shadow-card max-[359px]:tracking-tight"><Icon size={23} strokeWidth={1.8} className="text-green" aria-hidden />{l}</button>)}</div>
+      {note && <NoteSheet date={today} onClose={() => setNote(false)} />}
+    </section>
   );
 }
 

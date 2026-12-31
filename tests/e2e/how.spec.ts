@@ -66,16 +66,16 @@ test('an unknown way is said plainly and can be filled in', async ({ page }) => 
   await expect(page).toHaveURL(/#\/edit\/h3$/);
 });
 
-test('the menu holds three sections and earlier records are still within reach', async ({ page }) => {
+test('the menu holds four sections and earlier records are still within reach', async ({ page }) => {
   await onboard(page, false, { birth: '1990-05-10' });
-  await expect(page.getByRole('navigation').getByRole('button')).toHaveText(['Сегодня', 'Средства', 'Ещё']);
+  await expect(page.getByRole('navigation').getByRole('button')).toHaveText(['Сегодня', 'Календарь', 'Средства', 'Ещё']);
   await tab(page, 'Ещё');
   await expect(page.getByRole('button', { name: /^Сохранить копию/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Прежние записи/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Записи о здоровье/ })).toHaveCount(0);
   await open(page, '/quick/feel');
   await page.getByRole('dialog').getByRole('button', { name: 'Хорошо' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Сохранить' }).click();
   await tab(page, 'Ещё');
-  await page.getByRole('button', { name: /^Прежние записи/ }).click();
+  await page.getByRole('button', { name: /^Записи о здоровье/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Здоровье' })).toBeVisible();
 });

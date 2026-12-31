@@ -121,25 +121,26 @@ export function CardScreen({ id }: { id: string }) {
 }
 
 const REMIND: [number, string][] = [[0, 'Утром того дня'], [1, 'За день'], [3, 'За 3 дня'], [7, 'За неделю']];
-export function CardEdit({ kind, id, done }: { kind?: string; id?: string; done?: boolean }) {
+export function CardEdit({ kind, id, done, date }: { /** The day chosen in the calendar. */ date?: string; kind?: string; id?: string; done?: boolean }) {
   const c = useLiveQuery(async () => (id ? (await db.cards.get(id)) ?? null : undefined), [id]);
   const doctors = useLiveQuery(async () => (await db.cards.where('kind').equals('doctor').toArray()).map((x) => x.title));
   const d = cardDef(id ? c?.kind : kind);
   if ((id && c === undefined) || !doctors) return <Wait />;
   if (!d) return <Page title="Запись" fallback="/medcard"><Empty icon={Search} title="Запись не найдена" text="Возможно, она была удалена." /></Page>;
-  return <Editor key={id ?? kind} d={d} c={c ?? undefined} done={done} doctors={doctors} />;
+  return <Editor key={id ?? kind} d={d} c={c ?? undefined} done={done} date={isDateKey(date) ? date : undefined} doctors={doctors} />;
 }
-function Editor({ d, c, done, doctors }: { d: CardDef; c?: HealthCard; done?: boolean; doctors: string[] }) {
+function Editor({ d, c, done, date, doctors }: { date?: string; d: CardDef; c?: HealthCard; done?: boolean; doctors: string[] }) {
   const { toast, fail } = useFeedback();
   const today = toDateKey(new Date());
   const photo = usePhotoDraft(c, 'card');
   const [title, setTitle] = useState(c?.title ?? '');
-  const [planned, setPlanned] = useState(done ? false : c?.planned ?? (d.kind === 'visit' && !c));
+  const [planned, setPlanned] = useState(done ? false : c?.planned ?? (d.kind === 'visit' && !c && (!date || date >= today)));
   const [v, setV] = useState<Record<string, string>>(() => {
     const out: Record<string, string> = {};
     for (const f of d.fields) { const x = c?.[f.key]; if (x !== undefined) out[f.key] = Array.isArray(x) ? x.join(', ') : String(x); }
     if (!c && !d.plan && d.kind !== 'doctor') out.date = today;
     if (!c && d.plan) out.remind = '1';
+    if (!c && date) out.date = date;
     // A planned day that has come becomes the day it was done.
     if (done && c?.date && c.date > today) out.date = today;
     return out;

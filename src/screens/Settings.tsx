@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Archive, BellRing, CalendarDays, CalendarPlus, CircleHelp, DatabaseBackup, ShieldPlus, Watch, ShieldQuestion, Download, FileHeart, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { Archive, BellRing, CalendarPlus, CircleHelp, DatabaseBackup, ShieldPlus, Watch, ShieldQuestion, Download, FileHeart, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveFile } from '../lib/blobs';
 import { exportBackup, forgetLastExport, isEncrypted, parseJson, readBackup, restoreBackup, type BackupFile } from '../lib/backup';
@@ -42,7 +42,6 @@ export function SettingsScreen() {
       <List className="mt-3">
         <Row icon={FileHeart} title="Схема от врача" sub="Загрузить фото, файл или текст" to="/doctor" />
         <Row icon={BellRing} title="Время и напоминания" sub={`Утро ${s.periodTimes.morning}, обед ${s.periodTimes.afternoon}, вечер ${s.periodTimes.evening}`} to="/reminders" />
-        <Row icon={CalendarDays} title="История приёмов" sub="По дням, с отчётом для врача" to="/calendar" />
       </List>
       <List className="mt-3">
         <Row icon={DatabaseBackup} title="Сохранить копию" sub={age === null ? <span className="text-clay">Копии ещё нет</span> : age === 0 ? 'Последняя: сегодня' : <span className={age > 14 ? 'text-clay' : ''}>Последняя: {countOf(age, 'день', 'дня', 'дней')} назад</span>} to="/backup" />
@@ -52,7 +51,7 @@ export function SettingsScreen() {
       </List>
       {/* What was removed from the menu stays within reach of whoever already uses it. */}
       {(used.records || used.emergency || lock || s.simple) && <List className="mt-3">
-        {used.records && <Row icon={Archive} title="Прежние записи" sub="Сон, температура, дневник и медкарта" to="/health" />}
+        {used.records && <Row icon={Archive} title="Записи о здоровье" sub="Температура, самочувствие и другое" to="/health" />}
         {used.emergency && <Row icon={ShieldPlus} title="Экстренная карточка" to="/emergency" />}
         {lock && <Row icon={LockKeyhole} title="Замок" sub="Включён" to="/lock" />}
         {s.simple && <Switch label="Простой вид" sub="Один приём на экране и две большие кнопки" checked onChange={(simple) => void patchSettings({ simple }).catch(fail)} />}

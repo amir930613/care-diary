@@ -30,13 +30,13 @@ export const useRegimen = (): Regimen | undefined => useLiveQuery(async () => {
 });
 
 /** Tasks for each day of a range, newest data always. */
-export function useDays(from: DateKey, to: DateKey, now: Date): Map<DateKey, Task[]> | undefined {
+export function useDays(from: DateKey, to: DateKey, now: Date, /** Also what is planned for the days to come. */ ahead = false): Map<DateKey, Task[]> | undefined {
   const reg = useRegimen();
   const logs = useLiveQuery(() => db.logs.where('date').between(from, to, true, true).toArray(), [from, to]);
   if (!reg || !logs) return undefined;
   const out = new Map<DateKey, Task[]>();
   const today = toDateKey(now);
-  for (let k = from; k <= to; k = shiftDate(k, 1)) out.set(k, k > today ? [] : buildDay(k, reg, logs, now));
+  for (let k = from; k <= to; k = shiftDate(k, 1)) out.set(k, k > today && !ahead ? [] : buildDay(k, reg, logs, now));
   return out;
 }
 export function useDay(date: DateKey, now: Date): Task[] | undefined {

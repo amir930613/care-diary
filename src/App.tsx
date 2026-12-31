@@ -1,4 +1,4 @@
-import { Leaf, Menu, SunMedium, TriangleAlert } from 'lucide-react';
+import { CalendarDays, Leaf, Menu, SunMedium, TriangleAlert } from 'lucide-react';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { CATALOG_VERSION, ensureCatalogue } from './lib/builtin';
 import { isDateKey } from './lib/format';
@@ -20,6 +20,7 @@ import { SimpleToday } from './screens/Simple';
 import { Today } from './screens/Today';
 import { Verify } from './screens/Verify';
 import { FeedbackProvider } from './ui/feedback';
+import { calendarDay } from './ui/calendar-day';
 import { openEntry } from './ui/entry-store';
 import { EntryHost } from './ui/EntryHost';
 import { ActHost, ReminderHost, TimerHost, UpdateHost } from './ui/Hosts';
@@ -59,8 +60,9 @@ const JournalCharts = lazy(() => journal().then((m) => ({ default: m.JournalChar
 
 const TABS = [
   { path: '/today', label: 'Сегодня', icon: SunMedium, owns: ['today', 'profiles'] },
+  { path: '/calendar', label: 'Календарь', icon: CalendarDays, owns: ['calendar', 'day', 'report', 'journal', 'cards', 'card'] },
   { path: '/products', label: 'Средства', icon: Leaf, owns: ['products', 'catalog', 'product', 'instruction', 'inventory', 'shopping', 'prep', 'sources', 'share'] },
-  { path: '/settings', label: 'Ещё', icon: Menu, owns: ['settings', 'reminders', 'check', 'import', 'backup', 'install', 'about', 'help', 'request', 'emergency', 'lock', 'phone', 'accept', 'lesson', 'lessons', 'health', 'record', 'search', 'calendar', 'day', 'stats', 'report', 'journal', 'body', 'ask', 'medcard', 'child', 'cards', 'card', 'growth', 'year', 'week', 'matches', 'compare', 'breathe'] },
+  { path: '/settings', label: 'Ещё', icon: Menu, owns: ['settings', 'reminders', 'check', 'import', 'backup', 'install', 'about', 'help', 'request', 'emergency', 'lock', 'phone', 'accept', 'lesson', 'lessons', 'health', 'record', 'search', 'stats', 'body', 'ask', 'medcard', 'child', 'growth', 'year', 'week', 'matches', 'compare', 'breathe'] },
 ];
 /** Forms take the whole screen, so the only way on is their own button. */
 const FOCUS = ['how', 'plan', 'doctor', 'mix', 'add', 'edit', 'verify', 'profile', 'night', 'share', 'accept', 'lesson', 'breathe'];
@@ -79,7 +81,7 @@ const ROUTES: [string, (p: Params, path: string) => ReactNode][] = [
   ['/plan', (_, path) => <Plan key={path} own={query(path).has('own')} pick={query(path).get('pick') ?? undefined} />], ['/doctor', () => <DoctorSheet />], ['/mix', () => <Mix />], ['/add/:id', (p) => <DoseScreen productId={p.id ?? ''} />], ['/edit/:id', (p) => <DoseScreen entryId={p.id ?? ''} />], ['/profiles', () => <Profiles />], ['/profile', () => <ProfileEdit />],
   ['/reminders', () => <Reminders />], ['/import', () => <ImportScreen />], ['/backup', () => <Backup />], ['/install', () => <Install />], ['/about', () => <About />],
   ['/help', () => <Help />], ['/help/:id', (p) => <HelpAnswer id={p.id ?? ''} />], ['/request', (_, path) => <RequestScreen topic={query(path).get('topic')} />], ['/ask', () => <AskScreen />], ['/check', () => <CheckScreen />],
-  ['/medcard', () => <MedCard />], ['/child', () => <Moments />], ['/cards/:kind', (p) => <CardList kind={p.kind ?? ''} />], ['/cards/:kind/new', (p) => <CardEdit kind={p.kind ?? ''} />], ['/card/:id', (p) => <CardScreen id={p.id ?? ''} />], ['/card/:id/edit', (p, path) => <CardEdit id={p.id ?? ''} done={query(path).get('done') === '1'} />],
+  ['/medcard', () => <MedCard />], ['/child', () => <Moments />], ['/cards/:kind', (p) => <CardList kind={p.kind ?? ''} />], ['/cards/:kind/new', (p, path) => <CardEdit kind={p.kind ?? ''} date={query(path).get('date') ?? undefined} />], ['/card/:id', (p) => <CardScreen id={p.id ?? ''} />], ['/card/:id/edit', (p, path) => <CardEdit id={p.id ?? ''} done={query(path).get('done') === '1'} />],
   ['/emergency', () => <EmergencyScreen />], ['/emergency/edit', () => <EmergencyEdit />], ['/growth', () => <Growth />], ['/year', () => <YearScreen />], ['/week', () => <WeekScreen />], ['/matches', () => <MatchesScreen />], ['/compare', () => <CompareScreen />],
   ['/lock', () => <LockSettings />], ...(__NATIVE__ ? [['/phone', () => <PhoneScreen />] as [string, () => ReactNode]] : []), ['/breathe', (_, path) => <Breathe night={query(path).has('night')} />], ['/night', () => <Night />], ['/share', () => <ShareScreen />], ['/accept', (_, path) => <AcceptScreen data={query(path).get('d')} />], ['/lessons', () => <LessonList />], ['/lesson/:id', (p) => <LessonScreen key={p.id} id={p.id ?? ''} />], ['/quick/:what', (p) => <Quick what={p.what ?? ''} />],
 ];
@@ -155,7 +157,7 @@ function Shell() {
         <div className="mx-auto grid max-w-[640px] gap-2 px-3 pb-2"><UpdateHost /><TimerHost /></div>
         {!isForm(path) && !simple && <nav aria-label="Основные разделы" className="border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
           <ul className="mx-auto flex max-w-[640px] items-start px-1">
-            {TABS.map((t) => <Tab key={t.path} t={t} on={t.owns.includes(head)} onClick={() => { if (path === t.path) window.scrollTo({ top: 0, behavior: 'smooth' }); else go(t.path); }} />)}
+            {TABS.map((t) => <Tab key={t.path} t={t} on={t.owns.includes(head)} onClick={() => { calendarDay.key = undefined; if (path === t.path) window.scrollTo({ top: 0, behavior: 'smooth' }); else go(t.path); }} />)}
           </ul>
         </nav>}
       </div>

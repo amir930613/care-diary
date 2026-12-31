@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => { await page.addInitScript(() => { Object.de
 
 test('all tabs and secondary screens open without overflow', async ({ page }) => {
   await onboard(page);
-  for (const [t, h] of [['Средства', 'Средства'], ['Ещё', 'Ещё'], ['Сегодня', 'Сегодня']] as const) { await tab(page, t); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
+  for (const [t, h] of [['Календарь', 'Календарь'], ['Средства', 'Средства'], ['Ещё', 'Ещё'], ['Сегодня', 'Сегодня']] as const) { await tab(page, t); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
   for (const p of ['inventory', 'shopping', 'catalog', 'calendar', 'help', 'help/missed', 'ask', 'request?topic=app', 'check', 'health/add', 'health/temp', 'health/sleep', 'health/nope', 'record/nope', 'danger', 'prep', 'sources', 'stats', 'report', 'journal/charts', 'journal/new', 'reminders', 'backup', 'install', 'about', 'import', 'body', 'plan', 'profiles', 'profile', 'verify/i4', 'add/optik', 'journal', 'instruction/i2', 'health', 'nope']) {
     await open(page, `/${p}`);
     await expect(page.getByRole('heading').first()).toBeVisible();

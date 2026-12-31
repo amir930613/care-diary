@@ -70,7 +70,7 @@ test('quick records: temperature, water, symptom, undo and correction', async ({
   await page.reload();
   await expect(page.getByRole('main').getByText('38,2').first()).toBeVisible();
   await open(page, '/calendar');
-  await expect(page.getByRole('heading', { level: 1, name: 'История приёмов' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Календарь' })).toBeVisible();
 });
 
 test('a question goes to the doctor report, a dangerous one shows 112', async ({ page }) => {
