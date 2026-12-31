@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowRight, Check, ChevronDown, ListChecks, ShieldAlert } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, FileHeart, ListChecks, ShieldAlert } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { activeProfile, db } from '../lib/db';
 import { countOf, isDateKey, shiftDate, toDateKey } from '../lib/format';
@@ -81,6 +81,7 @@ function AdultPlan({ settings, products, today, instructions }: Props) {
       {tried && invalid && <p role="alert" className="text-center text-sm text-red">Проверьте дату, дозы и время.</p>}
       <Button icon={Check} disabled={!picked.length || busy} onClick={() => void accept()}>{picked.length ? `${taken.size ? 'Добавить' : 'Начать'}: ${countOf(picked.length, 'средство', 'средства', 'средств')}` : 'Выберите средства'}</Button>
     </>}>
+      <FromDoctor />
       {offers.length > 0 && <>
         <h2 className="px-1 text-xl leading-tight font-semibold">{taken.size ? 'Что ещё добавить?' : 'Схема на 60 дней'}</h2>
         <p className="mt-1.5 mb-4 px-1 text-soft">Уберите галочку, если средство не нужно. Дни и время поставятся сами.</p>
@@ -116,6 +117,9 @@ function AdultPlan({ settings, products, today, instructions }: Props) {
     </Page>
   );
 }
+
+/** A sheet from the doctor goes before everything else: it answers all the questions of this screen at once. */
+const FromDoctor = () => <div className="mb-6"><List><Row icon={FileHeart} title="Есть схема от врача" sub="Загрузите фото, файл или текст. Средства, дозы и время отметятся сами" to="/doctor" /></List></div>;
 
 /** What the seller's leaflet says, kept closed: it is only a topic for the talk with the doctor. */
 export function BrochureForDoctor({ cards, sources = [] }: { cards: Product[]; sources?: SourceRecord[] }) {
@@ -185,6 +189,7 @@ function DoctorPlan({ settings, products, today, instructions, sources }: Props)
       footer={last && step ? <Button icon={Check} disabled={busy} onClick={() => void accept()}>Готово</Button> : <Button icon={ArrowRight} disabled={!picked.length} onClick={next}>{picked.length ? 'Дальше' : 'Отметьте средства'}</Button>}>
       {picked.length > 0 && <div role="progressbar" aria-label="Шаг" aria-valuemin={1} aria-valuemax={total} aria-valuenow={step + 1} className="mb-5 h-1.5 overflow-hidden rounded-full bg-mist"><div className="h-full rounded-full bg-green transition-[width] duration-300" style={{ width: `${((step + 1) / total) * 100}%` }} /></div>}
       {!step ? <>
+        <FromDoctor />
         <h2 className="px-1 text-xl leading-tight font-semibold">Что разрешил врач?</h2>
         <p className="mt-1.5 mb-4 px-1 text-soft">{child ? 'Отметьте средства. Дозу ребёнку называет только врач, вы впишете её дальше.' : 'Отметьте средства. При беременности и кормлении грудью готовая схема не предлагается, дозу называет врач.'}</p>
         <ul className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{items.map((i) => (

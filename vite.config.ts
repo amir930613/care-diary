@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { defineConfig } from 'vitest/config';
+import { ocrFiles } from './scripts/ocr-files.ts';
 
 // BASE_PATH: "/" for Cloudflare Pages, "/<repository>/" for GitHub Pages.
 const base = process.env.BASE_PATH ?? '/';
@@ -14,13 +15,14 @@ const native = process.env.NATIVE === '1';
 
 export default defineConfig({
   base: standalone ? './' : base,
-  define: { __NATIVE__: JSON.stringify(native), __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '1.0.0') },
+  define: { __NATIVE__: JSON.stringify(native), __READER__: JSON.stringify(!standalone), __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '1.0.0') },
   resolve: standalone || native ? { alias: { 'virtual:pwa-register/react': fileURLToPath(new URL('./src/lib/no-pwa.ts', import.meta.url)) } } : {},
   build: { target: 'es2022', outDir: standalone ? 'dist-standalone' : native ? 'dist-native' : 'dist', chunkSizeWarningLimit: 2600 },
   publicDir: standalone ? false : 'public',
   plugins: [
     react(),
     tailwindcss(),
+    ...(standalone ? [] : [ocrFiles()]),
     ...(standalone ? [viteSingleFile(), { name: 'no-icon-links', transformIndexHtml: (html: string) => html.replace(/ *<link rel="(icon|apple-touch)[^>]*>\n/g, '') }] : native ? [] : [VitePWA({
       registerType: 'prompt',
       includeAssets: ['icons/*.png', 'sw-notify.js'],
@@ -38,7 +40,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,ttf,png,svg,jpg,webmanifest}'],
-        globIgnores: ['**/splash/**'],
+        globIgnores: ['**/splash/**', '**/ocr/**', '**/sheet-pdf-*.js'],
+        runtimeCaching: [{ urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/(?:ocr\/|assets\/sheet-pdf-)/.test(url.pathname), handler: 'CacheFirst', options: { cacheName: 'care-diary-reader-1', expiration: { maxEntries: 12 }, cacheableResponse: { statuses: [200] } } }],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cacheId: 'care-diary',
         cleanupOutdatedCaches: true,

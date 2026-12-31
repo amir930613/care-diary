@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarPlus, CircleHelp, CirclePlay, DatabaseBackup, MessageCircleHeart, MoonStar, GraduationCap, ScanLine, ShieldPlus, Watch, ShieldQuestion, Download, FileInput, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { BellRing, CalendarPlus, CircleHelp, CirclePlay, DatabaseBackup, MessageCircleHeart, MoonStar, GraduationCap, ScanLine, ShieldPlus, Watch, ShieldQuestion, Download, FileHeart, FileInput, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveFile } from '../lib/blobs';
 import { exportBackup, forgetLastExport, isEncrypted, parseJson, readBackup, restoreBackup, type BackupFile } from '../lib/backup';
@@ -53,6 +53,7 @@ export function SettingsScreen() {
       <Section title="Безопасность"><List>
         <Row icon={ShieldPlus} title="Экстренная карточка" sub="Аллергии, лекарства и кому звонить" to="/emergency" />
         <Row icon={LockKeyhole} title="Замок" sub={lock ? 'Включён' : 'Код, чтобы открыть дневник'} to="/lock" />
+        <Row icon={FileHeart} title="Схема от врача" sub="Фото, файл или текст" to="/doctor" />
         <Row icon={ScanLine} title="Принять схему" sub="Код с другого телефона" to="/accept" />
       </List></Section>
       <Section title="Оформление"><Segmented label="Тема" value={theme} onChange={(t) => { setTheme(t); prefs.set('theme', t); applyTheme(t); }} options={[{ value: 'system', label: 'Как в системе' }, { value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Тёмная' }]} />

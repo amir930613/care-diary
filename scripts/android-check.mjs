@@ -197,6 +197,23 @@ await sleep(1); shot('20-health-on');
 await p.evaluate(() => { location.hash = '/health'; }); await sleep(2); shot('21-health-list');
 await p.evaluate(() => { location.hash = '/today'; }); await sleep(1);
 
+// A doctor's sheet: a photo is read inside the phone, which has no internet permission at all.
+await p.evaluate(() => { location.hash = '/doctor'; }); await sleep(2); shot('22-doctor');
+const t0 = Date.now();
+await p.evaluate(async () => {
+  const c = document.createElement('canvas'); c.width = 1300; c.height = 420;
+  const x = c.getContext('2d'); x.fillStyle = '#f4efe2'; x.fillRect(0, 0, 1300, 420); x.fillStyle = '#222'; x.font = '34px serif';
+  ['DOULA по 2 капли под язык утром и вечером', 'BP SORBENT 1/2 ч. л. на 100 мл воды внутрь вечером', 'Врач Петрова А. А.'].forEach((l, i) => x.fillText(l, 50, 80 + i * 66));
+  const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.8)), d = new DataTransfer(); d.items.add(new File([b], 'list.jpg', { type: 'image/jpeg' }));
+  const i = document.querySelector('input[aria-label="Файл со схемой"]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true }));
+});
+const found = await p.getByRole('heading', { name: 'Нашлось: 2 средства' }).waitFor({ timeout: 120_000 }).then(() => true, () => false);
+if (!found) console.log('  doctor:', (await p.locator('main').innerText()).slice(0, 600));
+check(found, `a photo of a doctor's sheet is read on the phone (${Math.round((Date.now() - t0) / 1000)} s)`);
+check(found && (await p.locator('main').innerText()).includes('1/2 ч. л. на 100 мл воды'), 'the dose is copied from the sheet');
+shot('23-doctor-check');
+await p.evaluate(() => { location.hash = '/today'; }); await sleep(1);
+
 const before = uniq().length;
 const crash = quiet('logcat -d -b crash');
 check(!crash.includes(PKG), `no crashes ${crash.includes(PKG) ? crash.slice(0, 1500) : ''}`);

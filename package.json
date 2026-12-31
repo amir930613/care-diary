@@ -1,7 +1,7 @@
 {
   "name": "care-diary",
   "private": true,
-  "version": "3.2.0",
+  "version": "3.3.0",
   "type": "module",
   "description": "Дневник ухода — private, offline-first care diary (PWA)",
   "scripts": {
@@ -23,17 +23,21 @@
     "@capacitor/filesystem": "^8.1.7",
     "@capacitor/local-notifications": "^8.3.2",
     "@capacitor/share": "^8.0.4",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/rus": "1.0.0",
     "date-fns": "^4.4.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "jsqr": "1.4.0",
     "lucide-react": "^1.97.0",
     "motion": "^15.0.4",
+    "pdfjs-dist": "6.5.438",
     "pdfmake": "^0.3.16",
     "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "recharts": "^3.11.3"
+    "recharts": "^3.11.3",
+    "tesseract.js": "7.0.0"
   },
   "devDependencies": {
     "@capacitor/android": "^8.7.2",
@@ -49,6 +53,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "fake-indexeddb": "^6.2.9",
     "tailwindcss": "^4.3.5",
+    "tesseract.js-core": "7.0.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0",
