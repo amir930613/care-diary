@@ -1,6 +1,6 @@
 # Limitations
 
-- **Reminders and timers** work while the app is open. iOS and Android suspend closed web apps, and there is no server to send push messages. A timer keeps its end time, so it is correct when the app is opened again, but it cannot ring while closed. Workaround: Напоминания, «Файл для календаря» adds neutral repeating events to the phone's calendar.
+- **Reminders and timers** in the web version work while the app is open (the Android app plans reminders in the system, 45 days ahead, and they come while it is closed; open it at least once in that time). iOS and Android suspend closed web apps, and there is no server to send push messages. A timer keeps its end time, so it is correct when the app is opened again, but it cannot ring while closed. Workaround: Напоминания, «Файл для календаря» adds neutral repeating events to the phone's calendar.
 - **iPhone notifications** need the app on the Home Screen and the user's permission.
 - **Storage** lives in one browser on one device. The system may clear it when space is short, and Safari may clear sites that are not installed and not used for a while. The app asks for persistent storage and warns when it is not granted. Regular backups are the only reliable protection.
 - **Protection**: records on the device are not encrypted by the app. A backup is encrypted only when a password is set. A forgotten password cannot be recovered.
