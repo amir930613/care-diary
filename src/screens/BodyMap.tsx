@@ -22,7 +22,7 @@ const FACE = 'M172 58C176 60.6 181 60.6 185 58M148 58C144 60.6 139 60.6 135 58M1
 const MIRROR = 'translate(320 0) scale(-1 1)';
 
 const SHADE = HALF.replace('M159 94H178', 'M178 94').replace('L159 404Z', '');
-function Figure({ kind, view, active, selected, onPick }: { kind: BodyKind; view: BodyView; active: Set<string>; selected: string | null; onPick: (id: string) => void }) {
+export function Figure({ kind, view, active, selected, onPick }: { kind: BodyKind; view: BodyView; active: Set<string>; selected: string | null; onPick: (id: string) => void }) {
   const uid = useId().replace(/[^a-z0-9]/gi, '');
   const w = (d: string) => warpPath(d, kind);
   const head = w(HEAD), ear = w(EAR), half = w(HALF), shade = w(SHADE);

@@ -13,8 +13,9 @@ import { chosen, fmtMinutes, forgotten, saveRecord, sleepMinutes, stopSleep, tra
 import type { Settings, TrackerKind, TrackRecord } from '../lib/types';
 import { deviceZone, shiftTimes, zoneChange, zoneName } from '../lib/zone';
 import { openEntry } from '../ui/entry-store';
-import { prnLast, TRACKER_ICON, usePrn, useTakePrn, whenText } from '../ui/EntryHost';
-import { DEFAULT_VOLUMES, she } from '../ui/EntryForms';
+import { prnLast, trackerIcon, usePrn, useTakePrn, whenText } from '../ui/EntryHost';
+import { she } from '../ui/entry-kit';
+import { DEFAULT_VOLUMES } from '../ui/EntryForms';
 import { useFeedback } from '../ui/feedback';
 import { Hint } from '../ui/Hint';
 import { useDay, useNow, useProducts, useRegimen, useStock, useSummaries, type Regimen, type Summaries } from '../ui/hooks';
@@ -172,9 +173,9 @@ function Trackers({ s, today }: { s: Settings; today: string }) {
 }
 function TrackerRow({ k, s, sums, today }: { k: TrackerKind; s: Settings; sums: Summaries; today: string }) {
   const { toast, fail } = useFeedback();
-  const x = sums[k], Icon = TRACKER_ICON[k];
+  const x = sums[k], Icon = trackerIcon(k);
   const volume = (s.waterVolumes ?? DEFAULT_VOLUMES)[1] ?? s.waterVolumes?.[0] ?? 200;
-  const events = k === 'feeding' || k === 'diaper';
+  const events = k === 'feeding' || k === 'diaper' || k === 'food' || k === 'body';
   const add = async () => { try { const r = await saveRecord({ kind: 'water', at: new Date().toISOString(), value: volume }); navigator.vibrate?.(12); toast(`Записано: ${volume} мл`, { action: { label: 'Отменить', run: () => void db.records.delete(r.id).catch(fail) } }); } catch (e) { fail(e); } };
   const sub = x?.open ? (k === 'sleep' ? `с ${fmtTime(x.open.at)}` : 'идёт сейчас') : events && x?.last ? `${x.today ? `в ${fmtTime(x.last.at)}` : whenText(x.when, today)}, ${x.last.text}` : k === 'water' && s.waterGoal && x?.today ? `из ${s.waterGoal} мл, ваша цель` : x?.value && !x.today ? whenText(x.when, today) : '';
   return (

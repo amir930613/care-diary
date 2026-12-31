@@ -1,19 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Activity, Baby, Check, Droplet, Milk, Moon, Pill, Plus, Ruler, Scale, Smile, Thermometer, Trash2, type LucideIcon } from 'lucide-react';
+import { Activity, Baby, Bandage, CalendarHeart, Check, CircleDashed as BabyIcon, Droplet, Footprints, HeartPulse, SlidersHorizontal, Sprout, TestTubeDiagonal, Utensils, Milk, Moon, Pill, Plus, Ruler, Scale, Smile, Thermometer, Trash2, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { db } from '../lib/db';
 import { countOf, daysBetween, fmtDay, fmtTime, relativeDay, shiftDate, toDateKey, uid } from '../lib/format';
-import { needsDoctor } from '../lib/person';
+import { ageInMonths, needsDoctor } from '../lib/person';
 import { go } from '../lib/router';
 import { quickKinds, saveRecord, tracker } from '../lib/trackers';
-import type { Prn, Settings, TrackerKind, TrackRecord } from '../lib/types';
+import type { BaseKind, Prn, Settings, TrackerKind, TrackRecord } from '../lib/types';
 import { openEntry, useEntry } from './entry-store';
 import { EntryForm } from './EntryForms';
 import { useFeedback } from './feedback';
 import { useProducts, useSettings, useSummaries, type Summaries } from './hooks';
 import { Button, IconButton, Sheet, TextField } from './kit';
 
-export const TRACKER_ICON: Record<TrackerKind, LucideIcon> = { feel: Smile, sleep: Moon, water: Droplet, temp: Thermometer, weight: Scale, height: Ruler, symptom: Activity, feeding: Milk, diaper: Baby };
+const ICONS: Record<BaseKind, LucideIcon> = { bp: HeartPulse, sugar: TestTubeDiagonal, food: Utensils, move: Footprints, cycle: CalendarHeart, head: BabyIcon, body: Bandage, feel: Smile, sleep: Moon, water: Droplet, temp: Thermometer, weight: Scale, height: Ruler, symptom: Activity, feeding: Milk, diaper: Baby };
+export const trackerIcon = (k: TrackerKind): LucideIcon => ICONS[k as BaseKind] ?? (tracker(k).own?.habit ? Sprout : SlidersHorizontal);
 export const whenText = (when: string | undefined, today: string): string => (!when ? '' : /^\d{4}/.test(when) ? (daysBetween(when, today) > 300 ? 'давно' : fmtDay(when)) : when);
 
 /** Every quick entry of the app lives here, so it works from any screen. */
@@ -24,9 +25,10 @@ export function EntryHost() {
   const close = () => openEntry(null);
   if (kind === 'plus') return <PlusSheet s={s} onClose={close} />;
   if (kind === 'prn') return <PrnSheet s={s} onClose={close} />;
-  return <Sheet key={kind} open onClose={close} title={kind === 'sleep' && s.personName ? `Сон: ${s.personName}` : tracker(kind).ask}><EntryForm kind={kind} s={s} onDone={close} /></Sheet>;
+  return <Sheet key={kind} open onClose={close} title={kind === 'sleep' && s.personName ? `Сон: ${s.personName}` : kind === 'food' && baby(s) ? 'Что попробовали?' : tracker(kind).ask}><EntryForm kind={kind} s={s} onDone={close} /></Sheet>;
 }
 
+const baby = (s: Settings): boolean => s.personBirthDate !== undefined && ageInMonths(s.personBirthDate, toDateKey(new Date())) < 24;
 function lastText(kind: TrackerKind, sums: Summaries | undefined, today: string): string {
   const x = sums?.[kind];
   if (x?.open) return kind === 'sleep' ? `спит с ${fmtTime(x.open.at)}` : 'идёт сейчас';
@@ -40,7 +42,7 @@ function PlusSheet({ s, onClose }: { s: Settings; onClose: () => void }) {
   return (
     <Sheet open onClose={onClose} title="Что записать?">
       <ul className="divide-y divide-line">
-        {kinds.map((k) => { const Icon = TRACKER_ICON[k]; return (
+        {kinds.map((k) => { const Icon = trackerIcon(k); return (
           <li key={k}><button type="button" onClick={() => openEntry(k)} className="flex min-h-16 w-full items-center gap-4 text-left transition-colors active:bg-sunken">
             <Icon size={25} strokeWidth={1.8} className="shrink-0 text-green" aria-hidden /><span className="flex-1 text-lg font-semibold">{tracker(k).title}</span><span className="max-w-[46%] text-right text-sm text-soft">{lastText(k, sums, today)}</span>
           </button></li>

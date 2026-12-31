@@ -5,8 +5,8 @@ import { isDateKey, uid } from './format';
 import type { BackupMeta, Photo } from './types';
 
 /** Version of the backup file. Raise it together with a new step in MIGRATIONS. */
-export const BACKUP_VERSION = 3;
-const TABLES = ['products', 'photos', 'sources', 'instructions', 'versions', 'logs', 'journal', 'prepRuns', 'settings', 'records', 'prn', 'reviews'] as const;
+export const BACKUP_VERSION = 4;
+const TABLES = ['products', 'photos', 'sources', 'instructions', 'versions', 'logs', 'journal', 'prepRuns', 'settings', 'records', 'prn', 'reviews', 'cards'] as const;
 type TableName = (typeof TABLES)[number];
 type Row = Record<string, unknown>;
 type Data = Record<TableName, Row[]>;
@@ -23,6 +23,8 @@ const MIGRATIONS: Record<number, (d: Data) => Data> = {
   }),
   // v2 had no trackers, intakes when needed or reviews.
   2: (d) => ({ ...d, records: d.records ?? [], prn: d.prn ?? [], reviews: d.reviews ?? [] }),
+  // v3 had no health card.
+  3: (d) => ({ ...d, cards: d.cards ?? [] }),
 };
 
 export async function createBackup(d: CareDB = db): Promise<BackupFile> {
@@ -77,7 +79,8 @@ export function validateBackup(v: unknown): BackupFile {
     data.logs.some((l) => !isDateKey(l.date) || !isObj(l.snapshot) || !Array.isArray(l.edits)) ||
     data.journal.some((j) => !isDateKey(j.date) || typeof j.time !== 'string') ||
     data.records.some((r) => !isDateKey(r.date) || typeof r.kind !== 'string' || typeof r.at !== 'string' || Number.isNaN(Date.parse(r.at))) ||
-    data.prn.some((p) => typeof p.title !== 'string' || typeof p.dose !== 'string');
+    data.prn.some((p) => typeof p.title !== 'string' || typeof p.dose !== 'string') ||
+    data.cards.some((c) => typeof c.title !== 'string' || typeof c.kind !== 'string' || (c.date !== undefined && !isDateKey(c.date)));
   if (bad) throw new Error('В копии есть повреждённые записи. Восстановление отменено.');
   return { format: 'care-diary-backup', version: BACKUP_VERSION, createdAt: String(v.createdAt ?? ''), data };
 }

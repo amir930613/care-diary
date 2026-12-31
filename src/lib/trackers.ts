@@ -1,8 +1,10 @@
 import { db, type CareDB } from './db';
 import { countOf, dateRange, fmtNumber, fmtTime, shiftDate, toDateKey, uid } from './format';
 import { STOOL, WELLBEING } from './labels';
+import { ownTrackers } from './own';
 import { ageInMonths } from './person';
-import type { DateKey, JournalEntry, Settings, TrackerKind, TrackRecord } from './types';
+import { regionLabel } from './regions';
+import type { BaseKind, DateKey, JournalEntry, OwnTracker, Settings, TrackerKind, TrackRecord } from './types';
 
 export interface TrackerDef {
   kind: TrackerKind;
@@ -18,8 +20,11 @@ export interface TrackerDef {
   until?: number;
   /** Youngest age in months. */
   from?: number;
+  /** Offered to women only. */
+  woman?: boolean;
+  own?: OwnTracker;
 }
-export const TRACKERS: TrackerDef[] = [
+export const TRACKERS: (TrackerDef & { kind: BaseKind })[] = [
   { kind: 'feel', title: 'Самочувствие', ask: 'Как самочувствие?', unit: 'из 5', hint: 'Два касания в день', chart: 'line', day: 'avg' },
   { kind: 'sleep', title: 'Сон', ask: 'Сколько спали?', unit: 'ч', hint: 'Когда уснули и проснулись', chart: 'bars', day: 'sum' },
   { kind: 'water', title: 'Вода', ask: 'Сколько выпили?', unit: 'мл', hint: 'Свои объёмы и своя цель', chart: 'bars', day: 'sum', from: 12 },
@@ -29,15 +34,31 @@ export const TRACKERS: TrackerDef[] = [
   { kind: 'height', title: 'Рост', ask: 'Какой рост?', unit: 'см', hint: 'Изменения на графике', chart: 'line', day: 'avg' },
   { kind: 'feeding', title: 'Кормление', ask: 'Как покормили?', unit: '', hint: 'Грудь, смесь или прикорм', chart: 'bars', day: 'count', until: 36 },
   { kind: 'diaper', title: 'Подгузники', ask: 'Какой подгузник?', unit: '', hint: 'Мокрый, стул или оба', chart: 'bars', day: 'count', until: 48 },
+  { kind: 'bp', title: 'Давление и пульс', ask: 'Какое давление?', unit: 'мм рт. ст.', hint: 'Верхнее, нижнее и пульс', chart: 'line', day: 'avg', from: 36 },
+  { kind: 'sugar', title: 'Сахар в крови', ask: 'Какой сахар?', unit: 'ммоль/л', hint: 'До еды или после еды', chart: 'line', day: 'avg' },
+  { kind: 'body', title: 'Боль и кожа', ask: 'Что и где?', unit: 'из 10', hint: 'Место на теле и фото', chart: 'bars', day: 'count' },
+  { kind: 'food', title: 'Питание', ask: 'Что ели?', unit: '', hint: 'Фото, заметка и реакция', chart: 'bars', day: 'count' },
+  { kind: 'move', title: 'Движение', ask: 'Как двигались?', unit: 'мин', hint: 'Прогулка, зарядка и другое', chart: 'bars', day: 'sum', from: 12 },
+  { kind: 'head', title: 'Окружность головы', ask: 'Какая окружность?', unit: 'см', hint: 'Для графиков роста', chart: 'line', day: 'avg', until: 61 },
+  { kind: 'cycle', title: 'Цикл', ask: 'Когда начался цикл?', unit: '', hint: 'Начало, длительность и симптомы', chart: 'bars', day: 'count', from: 216, woman: true },
 ];
-export const tracker = (k: TrackerKind): TrackerDef => TRACKERS.find((t) => t.kind === k)!;
-export const isTracker = (k: string | undefined): k is TrackerKind => TRACKERS.some((t) => t.kind === k);
+const OWN_HINT: Record<OwnTracker['type'], string> = { number: 'Число', scale: 'Шкала от 0 до 10', yes: 'Да или нет', timer: 'Минуты' };
+const ownDef = (o: OwnTracker): TrackerDef => ({
+  kind: o.id, title: o.title, ask: o.title, unit: o.type === 'timer' ? 'мин' : o.type === 'scale' ? 'из 10' : o.unit ?? '', hint: o.habit ? 'Моя привычка' : `Свой показатель. ${OWN_HINT[o.type]}`,
+  chart: o.type === 'number' && !o.sum || o.type === 'scale' ? 'line' : 'bars', day: o.type === 'timer' || (o.type === 'number' && o.sum) ? 'sum' : o.type === 'yes' ? 'count' : 'avg', own: o,
+});
+/** Built-in trackers first, then the person's own ones. Removed ones stay readable. */
+export const allTrackers = (gone = false): TrackerDef[] => [...TRACKERS, ...ownTrackers().filter((o) => gone || !o.gone).map(ownDef)];
+const isOwn = (k: string): boolean => k.startsWith('own-');
+export const tracker = (k: TrackerKind): TrackerDef => TRACKERS.find((t) => t.kind === k) ?? ownDef(ownTrackers().find((o) => o.id === k) ?? { id: 'own-lost', title: 'Свой показатель', type: 'number', gone: true });
+export const isTracker = (k: string | undefined): k is TrackerKind => allTrackers(true).some((t) => t.kind === k);
 export const MAX_ON_TODAY = 4;
 
 const months = (s: Pick<Settings, 'personBirthDate'>, today: DateKey): number => (s.personBirthDate ? ageInMonths(s.personBirthDate, today) : 999);
-export const available = (s: Pick<Settings, 'personBirthDate'>, today: DateKey): TrackerDef[] => {
+type Who = Pick<Settings, 'personBirthDate' | 'person'>;
+export const available = (s: Who, today: DateKey): TrackerDef[] => {
   const m = months(s, today);
-  return TRACKERS.filter((t) => (t.until === undefined || m < t.until) && (t.from === undefined || m >= t.from));
+  return allTrackers().filter((t) => (!t.woman || (s.person?.sex === 'female' && Boolean(s.personBirthDate))) && (t.until === undefined || m < t.until) && (t.from === undefined || m >= t.from));
 };
 /** Offered on the first screens, nothing is switched on without a tap. */
 export function suggested(s: Pick<Settings, 'personBirthDate'>, today: DateKey): TrackerKind[] {
@@ -45,7 +66,7 @@ export function suggested(s: Pick<Settings, 'personBirthDate'>, today: DateKey):
   return m < 24 ? ['feeding', 'sleep', 'diaper'] : m < 216 ? ['feel', 'sleep', 'temp'] : ['feel', 'sleep', 'water'];
 }
 /** People who come from 2.2.0 keep the one question they already had on «Сегодня». */
-export const chosen = (s: Settings): TrackerKind[] => (s.trackers ?? (s.onboarded ? ['feel'] : [])).slice(0, MAX_ON_TODAY);
+export const chosen = (s: Settings): TrackerKind[] => (s.trackers ?? (s.onboarded ? ['feel' as const] : [])).filter((k) => !isOwn(k) || s.own?.some((o) => o.id === k && !o.gone)).slice(0, MAX_ON_TODAY);
 
 /** The six entries behind «+»: first what fits the age, then what this person writes down most often. */
 export function quickKinds(s: Settings, today: DateKey, recent: Pick<TrackRecord, 'kind'>[]): TrackerKind[] {
@@ -73,7 +94,8 @@ export function feedSeconds(r: Pick<TrackRecord, 'left' | 'right' | 'running'>, 
 export function valueOf(r: TrackRecord): number | undefined {
   switch (r.kind) {
     case 'sleep': return r.end ? sleepMinutes(r) / 60 : undefined;
-    case 'feeding': case 'diaper': case 'symptom': return 1;
+    case 'feeding': case 'diaper': case 'symptom': case 'food': case 'body': case 'cycle': return 1;
+    case 'move': return r.minutes;
     default: return r.value;
   }
 }
@@ -95,6 +117,24 @@ export function recordText(r: TrackRecord): string {
     }
     case 'diaper': return [r.wet && 'мокрый', r.stool && `стул: ${r.stool.toLowerCase()}`].filter(Boolean).join(', ') || 'сухой';
     case 'prn': return `${r.name ?? ''}${r.dose ? `, ${r.dose}` : ''}`;
+    case 'bp': return `${v ?? '?'}/${r.low ?? '?'}${r.pulse ? `, пульс ${r.pulse}` : ''}`;
+    case 'sugar': return `${fmtNumber(v ?? 0)} ммоль/л${r.before ? `, ${r.before}` : ''}`;
+    case 'food': return r.name ?? 'еда';
+    case 'move': return `${r.name ?? 'движение'}${r.minutes ? `, ${fmtMinutes(r.minutes)}` : ''}`;
+    case 'head': return `${fmtNumber(v ?? 0)} см`;
+    case 'body': return `${r.name ?? 'боль'}${r.region ? `, ${regionLabel(r.region).toLowerCase()}` : ''}${v === undefined ? '' : `, ${v} из 10`}`;
+    case 'cycle': return `начало${r.days ? `, ${countOf(r.days, 'день', 'дня', 'дней')}` : ''}`;
+    default: return ownText(r);
+  }
+}
+/** The unit stands in the record itself, so an old value never changes its meaning. */
+function ownText(r: TrackRecord): string {
+  const v = r.value ?? 0;
+  switch (r.mode) {
+    case 'yes': return v ? 'да' : 'нет';
+    case 'timer': return fmtMinutes(v);
+    case 'scale': return `${v} из 10`;
+    default: return `${fmtNumber(v, 2)}${r.unit ? ` ${r.unit}` : ''}`;
   }
 }
 /** Everything that does not fit into one line. */
@@ -105,7 +145,8 @@ export function recordDetails(r: TrackRecord): string {
     r.quality && ['очень плохо', 'беспокойно', 'средне', 'хорошо', 'крепко'][r.quality - 1],
     r.wakings !== undefined && (r.wakings ? `просыпались ${countOf(r.wakings, 'раз', 'раза', 'раз')}` : 'без пробуждений'),
     s && (s.left >= 30 || s.right >= 30) && [s.left >= 30 && `слева ${fmtMinutes(Math.max(1, s.left / 60))}`, s.right >= 30 && `справа ${fmtMinutes(Math.max(1, s.right / 60))}`].filter(Boolean).join(', '),
-    r.before && `до этого: ${r.before}`,
+    r.before && r.kind !== 'sugar' && `до этого: ${r.before}`,
+    r.reaction && `реакция: ${r.reaction}`,
     r.tags?.length && r.tags.join(', ').toLowerCase(),
     r.note,
   ].filter(Boolean).join('. ');
@@ -144,7 +185,7 @@ export async function latest(kind: TrackerKind, d: CareDB = db): Promise<Reading
   return a && old ? (a.at >= old.at ? a : old) : (a ?? old);
 }
 
-export interface DayValue { k: DateKey; v: number | null; n: number }
+export interface DayValue { k: DateKey; v: number | null; n: number; /** Lower end of the day: pressure is a range. */ lo?: number }
 /** An empty day stays empty: it is never drawn as zero. */
 export function byDay(kind: TrackerKind, list: Reading[], from: DateKey, to: DateKey): DayValue[] {
   const how = tracker(kind).day;
@@ -154,7 +195,8 @@ export function byDay(kind: TrackerKind, list: Reading[], from: DateKey, to: Dat
     const v = m.get(k);
     if (!v?.length) return { k, v: null, n: 0 };
     const sum = v.reduce((a, b) => a + b, 0);
-    return { k, v: how === 'avg' ? sum / v.length : how === 'count' ? v.length : sum, n: v.length };
+    const low = kind === 'bp' ? list.flatMap((r) => (r.date === k && r.record?.low !== undefined ? [r.record.low] : [])) : [];
+    return { k, v: how === 'avg' ? sum / v.length : how === 'count' ? (tracker(kind).own ? sum : v.length) : sum, n: v.length, ...(low.length ? { lo: low.reduce((a, b) => a + b, 0) / low.length } : {}) };
   });
 }
 export function fmtValue(kind: TrackerKind, v: number): string {
@@ -168,6 +210,15 @@ export function fmtValue(kind: TrackerKind, v: number): string {
     case 'symptom': return countOf(v, 'запись', 'записи', 'записей');
     case 'feeding': return countOf(v, 'раз', 'раза', 'раз');
     case 'diaper': return countOf(v, 'раз', 'раза', 'раз');
+    case 'bp': return `${fmtNumber(v, 0)} мм рт. ст.`;
+    case 'sugar': return `${fmtNumber(v)} ммоль/л`;
+    case 'head': return `${fmtNumber(v)} см`;
+    case 'move': return fmtMinutes(v);
+    case 'food': case 'body': case 'cycle': return countOf(v, 'запись', 'записи', 'записей');
+    default: {
+      const t = tracker(kind), o = t.own?.type;
+      return o === 'yes' ? countOf(Math.round(v), 'раз', 'раза', 'раз') : o === 'timer' ? fmtMinutes(v) : `${fmtNumber(v, 2)}${t.unit ? ` ${t.unit}` : ''}`;
+    }
   }
 }
 
@@ -179,7 +230,7 @@ export async function summary(kind: TrackerKind, today: DateKey, d: CareDB = db)
   if (!last) return { today: false, open };
   if (now.some((r) => r.value !== undefined)) {
     const v = byDay(kind, now, today, today)[0]?.v;
-    const text = kind === 'temp' || kind === 'weight' || kind === 'height' || kind === 'feel' ? last.text.split(', ')[0]! : v == null ? undefined : fmtValue(kind, v);
+    const text = tracker(kind).day === 'avg' || kind === 'cycle' || tracker(kind).own?.type === 'yes' ? last.text.split(', ')[0]! : v == null ? undefined : fmtValue(kind, v);
     return { value: text, when: 'сегодня', today: true, last, open };
   }
   return { value: last.text.split(', ')[0], when: last.date === shiftDate(today, -1) ? 'вчера' : last.date, today: false, last, open };

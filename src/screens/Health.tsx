@@ -5,12 +5,12 @@ import { db, patchSettings } from '../lib/db';
 import { daysBetween, fmtTime, relativeDay, shiftDate, toDateKey } from '../lib/format';
 import { search } from '../lib/search';
 import { go } from '../lib/router';
-import { available, byDay, chosen, fmtValue, isTracker, MAX_ON_TODAY, readings, recordText, suggested, tracker, TRACKERS, type Reading } from '../lib/trackers';
+import { available, byDay, chosen, fmtValue, isTracker, MAX_ON_TODAY, readings, recordText, suggested, tracker, allTrackers, type Reading } from '../lib/trackers';
 import type { Settings, TrackerKind } from '../lib/types';
 import { DayChart } from '../ui/Chart';
 import { openEntry } from '../ui/entry-store';
 import { DEFAULT_VOLUMES, EntryForm } from '../ui/EntryForms';
-import { TRACKER_ICON, whenText } from '../ui/EntryHost';
+import { trackerIcon, whenText } from '../ui/EntryHost';
 import { useFeedback } from '../ui/feedback';
 import { useNow, useSettings, useSummaries, type Summaries } from '../ui/hooks';
 import { Button, cx, Empty, IconButton, Lift, Page, Segmented, TabHeader, TextField } from '../ui/kit';
@@ -21,7 +21,7 @@ export function Health() {
   const s = useSettings();
   const today = toDateKey(useNow(60_000));
   const mine = s ? chosen(s) : [];
-  const kinds = TRACKERS.map((t) => t.kind);
+  const kinds = allTrackers(true).map((t) => t.kind);
   const sums = useSummaries(kinds, today);
   if (!s || !sums) return <Wait />;
   // Chosen ones and everything that already has records: no empty cards.
@@ -58,7 +58,7 @@ function Lead({ k, sums, today }: { k: TrackerKind; sums: Summaries; today: stri
   );
 }
 function TrackerLine({ k, sums, today }: { k: TrackerKind; sums: Summaries; today: string }) {
-  const x = sums[k], Icon = TRACKER_ICON[k];
+  const x = sums[k], Icon = trackerIcon(k);
   return (
     <li><button type="button" onClick={() => go(`/health/${k}`)} className="flex min-h-16 w-full items-center gap-3.5 py-2 text-left transition-colors active:bg-sunken">
       <Icon size={23} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden /><span className="flex-1 font-medium">{tracker(k).title}</span>
@@ -67,7 +67,7 @@ function TrackerLine({ k, sums, today }: { k: TrackerKind; sums: Summaries; toda
   );
 }
 
-export function TrackerPicker({ s, value, onChange, few }: { /** Only the suggested ones. */ few?: boolean; s: Pick<Settings, 'personBirthDate'>; value: TrackerKind[]; onChange: (v: TrackerKind[]) => void }) {
+export function TrackerPicker({ s, value, onChange, few }: { /** Only the suggested ones. */ few?: boolean; s: Pick<Settings, 'personBirthDate' | 'person'>; value: TrackerKind[]; onChange: (v: TrackerKind[]) => void }) {
   const today = toDateKey(new Date());
   const all = available(s, today), first = suggested(s, today);
   const { toast } = useFeedback();
@@ -78,7 +78,7 @@ export function TrackerPicker({ s, value, onChange, few }: { /** Only the sugges
     else onChange([...value, k]);
   };
   return (
-    <ul className="divide-y divide-line">{list.map((t) => { const Icon = TRACKER_ICON[t.kind], on = value.includes(t.kind); return (
+    <ul className="divide-y divide-line">{list.map((t) => { const Icon = trackerIcon(t.kind), on = value.includes(t.kind); return (
       <li key={t.kind}><button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(t.kind)} className="flex min-h-16 w-full items-center gap-3.5 py-2 text-left">
         <Icon size={24} strokeWidth={1.7} className={cx('shrink-0', on ? 'text-green' : 'text-soft')} aria-hidden /><span className="flex-1"><span className="block font-semibold">{t.title}</span><span className="block text-sm text-soft">{t.hint}</span></span>
         <span aria-hidden className={cx('grid size-7 place-items-center rounded-card border-2 transition-colors', on ? 'border-transparent bg-green text-on-green' : 'border-edge')}>{on && <Check size={18} strokeWidth={3} />}</span>
@@ -123,7 +123,7 @@ export function TrackerScreen({ kind }: { kind: string }) {
       {full.length > 0 ? <div className="mt-5">
         <p className="mb-2 text-soft">{word === 'mean' ? <>В среднем за день с записями: <span className="nums font-semibold text-ink">{t.day === 'count' ? `${mean.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}` : fmtValue(kind, mean)}</span></> : word === 'change' && newest && oldest && newest !== oldest ? <>Сейчас <span className="nums font-semibold text-ink">{newest.text}</span>, в начале периода <span className="nums">{oldest.text}</span></> : `Дней с записями: ${full.length}`}</p>
         <DayChart key={`${kind}${span}`} kind={kind} days={days} today={today} />
-      </div> : <Empty icon={TRACKER_ICON[kind]} title={any ? 'За это время записей нет' : 'Записей пока нет'} text={any ? 'Выберите период побольше.' : `${t.hint}. Первая запись займёт несколько секунд.`} />}
+      </div> : <Empty icon={trackerIcon(kind)} title={any ? 'За это время записей нет' : 'Записей пока нет'} text={any ? 'Выберите период побольше.' : `${t.hint}. Первая запись займёт несколько секунд.`} />}
       <Button className="mt-4 w-full" icon={Plus} onClick={() => openEntry(kind)}>Записать</Button>
       {[...groups].map(([date, l]) => (
         <section key={date} className="mt-6"><h2 className="border-b border-line pb-2 font-semibold">{relativeDay(date, today)}</h2><ul className="divide-y divide-line">{l.map((r) => <ReadingRow key={r.id} r={r} />)}</ul></section>

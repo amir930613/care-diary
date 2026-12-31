@@ -9,7 +9,11 @@ import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.WindowManager;
 import androidx.activity.result.ActivityResult;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -88,6 +92,45 @@ public class PhonePlugin extends Plugin {
         }
         getActivity().startActivity(intent);
         call.resolve();
+    }
+
+    /** With the lock on, the list of open apps must not show the records. */
+    @PluginMethod
+    public void setPrivate(PluginCall call) {
+        boolean on = call.getBoolean("on", false);
+        getActivity().runOnUiThread(() -> {
+            // Newer phones can hide only the preview, so the person still may take a screenshot.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) getActivity().setRecentsScreenshotEnabled(!on);
+            else if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            call.resolve();
+        });
+    }
+
+    /** Before Android 11 the phone's own code cannot be combined with a strong fingerprint, so the weak class is used. */
+    private static final int UNLOCK = BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+
+    @PluginMethod
+    public void canBiometrics(PluginCall call) {
+        call.resolve(new JSObject().put("ok", BiometricManager.from(getContext()).canAuthenticate(UNLOCK) == BiometricManager.BIOMETRIC_SUCCESS));
+    }
+
+    @PluginMethod
+    public void biometrics(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            BiometricPrompt prompt = new BiometricPrompt(getActivity(), ContextCompat.getMainExecutor(getContext()), new BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                    call.resolve(new JSObject().put("ok", true));
+                }
+
+                @Override
+                public void onAuthenticationError(int code, CharSequence text) {
+                    call.resolve(new JSObject().put("ok", false));
+                }
+            });
+            prompt.authenticate(new BiometricPrompt.PromptInfo.Builder().setTitle("Дневник ухода").setSubtitle("Подтвердите, что это вы").setAllowedAuthenticators(UNLOCK).build());
+        });
     }
 
     /** Battery saving for this app and the "do not disturb" mode: both can hold a reminder back. */

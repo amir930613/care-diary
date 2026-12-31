@@ -1,8 +1,9 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
 import { seedProducts } from './catalog';
+import { setOwn } from './own';
 import { prefs } from './prefs';
 import type {
-  BackupMeta, Instruction, InstructionVersion, JournalEntry, Photo, PrepRun, Prn, Product, Review, Settings, SourceRecord, TaskLog, Timer, TrackRecord,
+  BackupMeta, HealthCard, Instruction, InstructionVersion, JournalEntry, Photo, PrepRun, Prn, Product, Review, Settings, SourceRecord, TaskLog, Timer, TrackRecord,
 } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -34,6 +35,7 @@ export class CareDB extends Dexie {
   records!: EntityTable<TrackRecord, 'id'>;
   prn!: EntityTable<Prn, 'id'>;
   reviews!: EntityTable<Review, 'id'>;
+  cards!: EntityTable<HealthCard, 'id'>;
 
   constructor(name = 'care-diary') {
     super(name);
@@ -56,6 +58,8 @@ export class CareDB extends Dexie {
     });
     // 3.0: trackers, intakes when needed, reviews. Earlier tables are untouched, so nothing has to be converted.
     this.version(2).stores({ records: 'id, date, [kind+at]', prn: 'id', reviews: 'id' });
+    // 3.1: health card. Nothing earlier changes.
+    this.version(3).stores({ cards: 'id, kind, date' });
     this.on('populate', (tx: Transaction) => {
       void tx.table('products').bulkAdd(seedProducts());
       void tx.table('settings').add(DEFAULT_SETTINGS);
@@ -70,6 +74,7 @@ export const db = new CareDB(dbName(activeProfile));
 
 export async function getSettings(d: CareDB = db): Promise<Settings> {
   const s = await d.settings.get('main');
+  if (d === db) setOwn(s?.own);
   return { ...DEFAULT_SETTINGS, ...s, periodTimes: { ...DEFAULT_SETTINGS.periodTimes, ...s?.periodTimes } };
 }
 export async function patchSettings(patch: Partial<Settings>, d: CareDB = db): Promise<void> {

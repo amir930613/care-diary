@@ -4,14 +4,17 @@ import { ACTIVITY, APPETITE, basisLabel, MOOD, PERIOD_LABEL, SLEEP_QUALITY, STAT
 import { HEALTH_LABEL } from './person';
 import { regionLabel } from './regions';
 import { buildDay, totals, type Task, type Totals } from './schedule';
-import type { Confirmed, DateKey, Instruction, JournalEntry, Product, Settings, SourceRecord, TrackRecord } from './types';
-import { byDay, fmtValue, fromJournal, toReading, TRACKERS } from './trackers';
+import type { Confirmed, DateKey, Instruction, HealthCard, JournalEntry, Product, Settings, SourceRecord, TrackRecord } from './types';
+import { cardDef, cardLine, byDateDown } from './cards';
+import { allTrackers, byDay, fmtValue, fromJournal, toReading } from './trackers';
 
 export interface ReportOptions {
   from: DateKey; to: DateKey; productIds: string[];
   history: boolean; journal: boolean; skipped: boolean; questions: boolean; regimen: boolean;
   /** Trackers and intakes «when needed». */
   trackers: boolean;
+  /** Labs, vaccinations and visits of the period. */
+  cards: boolean;
 }
 export interface Report {
   options: ReportOptions;
@@ -27,13 +30,14 @@ export interface Report {
   journal: JournalEntry[];
   health: HealthPart[];
   prn: TrackRecord[];
+  cards: HealthPart[];
   questions: { from: string; text: string }[];
 }
 
 export interface HealthPart { title: string; /** One line for the first page. */ brief: string; rows: [string, string][] }
 /** What was written down, in numbers the person has entered. No judgement and no norm. */
 function healthParts(o: ReportOptions, records: TrackRecord[], journal: JournalEntry[]): HealthPart[] {
-  return TRACKERS.flatMap(({ kind, title, day }): HealthPart[] => {
+  return allTrackers(true).flatMap(({ kind, title, day }): HealthPart[] => {
     const list = [...records.filter((r) => r.kind === kind && !r.open).map(toReading), ...fromJournal(kind, journal)].sort((a, b) => a.at.localeCompare(b.at));
     if (!list.length) return [];
     const rows = list.map((r): [string, string] => [`${fmtShort(r.date)}, ${fmtTime(r.at)}`, [r.text, r.note].filter(Boolean).join('. ')]);
@@ -46,10 +50,26 @@ function healthParts(o: ReportOptions, records: TrackRecord[], journal: JournalE
       brief = [...by].sort((a, b) => b[1].length - a[1].length).map(([n, l]) => `${n}: ${countOf(l.length, 'раз', 'раза', 'раз')}${Math.max(...l) >= 0 ? `, до ${Math.max(...l)} из 10` : ''}`).join('; ');
     } else if (kind === 'feel') {
       brief = WELLBEING.map((w, i) => [w, v.filter((x) => x === i + 1).length] as const).filter(([, n]) => n).reverse().map(([w, n]) => `${w.toLowerCase()} ${n}`).join(', ');
-    } else if (kind === 'temp' || kind === 'weight' || kind === 'height') {
+    } else if (kind === 'body') {
+      brief = countOf(list.length, 'запись', 'записи', 'записей');
+    } else if (kind === 'bp') {
+      const l = list.flatMap((r) => (r.record?.low === undefined ? [] : [r.record.low]));
+      brief = `верхнее от ${low} до ${high}, нижнее от ${Math.min(...l)} до ${Math.max(...l)}, последнее ${list.at(-1)!.text}`;
+    } else if (kind === 'cycle') {
+      brief = `начало: ${list.map((r) => fmtShort(r.date)).join(', ')}`;
+    } else if (day === 'avg') {
       brief = low === high ? fmtValue(kind, low) : `от ${fmtValue(kind, low)} до ${fmtValue(kind, high)}, последнее ${fmtValue(kind, v.at(-1)!)}`;
     } else brief = `в среднем ${day === 'count' ? `${mean.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} раза` : fmtValue(kind, mean)} за день с записями (${countOf(days.length, 'день', 'дня', 'дней')})`;
     return [{ title, brief, rows }];
+  });
+}
+
+/** Pages of the health card that belong to the period. Values and ranges stand exactly as on the paper. */
+function cardParts(o: ReportOptions, cards: HealthCard[]): HealthPart[] {
+  return (['lab', 'visit', 'vaccine', 'doc'] as const).flatMap((kind): HealthPart[] => {
+    const list = cards.filter((c) => c.kind === kind && !c.planned && c.date && c.date >= o.from && c.date <= o.to).sort((a, b) => byDateDown(b, a));
+    if (!list.length) return [];
+    return [{ title: cardDef(kind)!.many, brief: list.length <= 3 ? list.map((c) => c.title).join(', ') : countOf(list.length, 'запись', 'записи', 'записей'), rows: list.map((c): [string, string] => [fmtShort(c.date!), [c.title, cardLine(c)].filter(Boolean).join('. ')]) }];
   });
 }
 
@@ -59,11 +79,11 @@ const aboutRows = ({ person: p }: Settings): [string, string][] => [
 ].filter((r): r is [string, string] => Boolean(r[1]));
 
 export async function buildReport(options: ReportOptions, d: CareDB = db, now = new Date()): Promise<Report> {
-  const [products, instructions, versions, sources, settings, logs, journal, records] = await Promise.all([
+  const [products, instructions, versions, sources, settings, logs, journal, records, cards] = await Promise.all([
     d.products.orderBy('order').toArray(), d.instructions.orderBy('order').toArray(), d.versions.toArray(), d.sources.orderBy('order').toArray(),
     getSettings(d), d.logs.where('date').between(options.from, options.to, true, true).toArray(),
     d.journal.where('date').between(options.from, options.to, true, true).toArray(),
-    d.records.where('date').between(options.from, options.to, true, true).toArray(),
+    d.records.where('date').between(options.from, options.to, true, true).toArray(), d.cards.toArray(),
   ]);
   const picked = new Set(options.productIds);
   const all = picked.size === 0 || picked.size === products.length;
@@ -80,7 +100,9 @@ export async function buildReport(options: ReportOptions, d: CareDB = db, now = 
     instructions: chosen.map((instruction) => ({ instruction, sources: instruction.sourceIds.flatMap((id) => byId.get(id) ?? []) })),
     notes: all ? sources.filter((s) => !used.has(s.id)) : [],
     tasks, totals: totals(tasks), journal, health: healthParts(options, records, journal), prn: records.filter((r) => r.kind === 'prn').sort((a, b) => a.at.localeCompare(b.at)),
+    cards: cardParts(options, cards),
     questions: [
+      ...cards.filter((c) => c.kind === 'visit' && c.planned && c.questions).flatMap((c) => c.questions!.split('\n').filter((q) => q.trim()).map((text) => ({ from: `К визиту: ${c.title}`, text }))),
       ...journal.filter((j) => j.question).map((j) => ({ from: `Дневник, ${fmtShort(j.date)}`, text: j.question ?? '' })),
       ...chosen.filter((i) => i.status === 'needs').flatMap((i) => i.sourceIds.flatMap((id) => (byId.get(id)?.clarify ?? []).map((text) => ({ from: i.title, text })))),
     ],
@@ -99,6 +121,7 @@ export function briefRows(r: Report): [string, string][] {
   if (o.history) rows.push(['Приёмы по схеме', t.total ? `выполнено ${t.done} из ${t.total}` : 'за период не было']);
   if ((o.history || o.skipped) && t.total) rows.push(['Пропуски', `пропущено ${t.skipped}, нет отметки ${t.unmarked}`]);
   if (o.trackers) { if (r.prn.length) rows.push(['По необходимости', countOf(r.prn.length, 'приём', 'приёма', 'приёмов')]); for (const h of [...r.health].sort((a, b) => Number(b.title === 'Симптомы') - Number(a.title === 'Симптомы'))) rows.push([h.title, h.brief]); }
+  if (o.cards) for (const c of r.cards) rows.push([c.title, c.brief]);
   return rows;
 }
 
@@ -163,6 +186,7 @@ export function reportCsv(r: Report): string {
     for (const h of r.health) for (const [at, text] of h.rows) { const [d = '', t = ''] = at.split(', '); rows.push(['Показатель', d, '', t, h.title, '', '', '', text]); }
     for (const p of r.prn) rows.push(['Приём по необходимости', fmtShort(p.date), '', fmtTime(p.at), p.name ?? '', 'Выполнено', p.dose ?? '', '', '']);
   }
+  if (o.cards) for (const c of r.cards) for (const [day, text] of c.rows) rows.push(['Медкарта', day, '', '', c.title, '', '', '', text]);
   if (o.journal) for (const j of r.journal) rows.push(['Наблюдение', fmtShort(j.date), '', j.time, 'Запись дневника', '', '', '', journalRows(j).filter(([k]) => o.questions || k !== 'Вопрос врачу').map(([k, v]) => `${k}: ${v}`).join('; ')]);
   if (o.questions) for (const q of r.questions) rows.push(['Вопрос врачу', '', '', '', q.from, '', '', '', q.text]);
   if (o.regimen) for (const { instruction: i, sources } of r.instructions) {

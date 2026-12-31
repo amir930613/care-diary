@@ -38,7 +38,7 @@ test('report separates the transcription from the confirmed regimen', async () =
   const d = freshDb();
   await importRegimen(regimen(), d);
   await setInstructionStatus('i1', 'confirmed', confirmed(), d);
-  const o = { from: '2026-05-31', to: '2026-06-02', productIds: ['shield'], history: true, journal: true, skipped: false, questions: true, regimen: true, trackers: true };
+  const o = { from: '2026-05-31', to: '2026-06-02', productIds: ['shield'], history: true, journal: true, skipped: false, questions: true, regimen: true, trackers: true, cards: true };
   const r = await buildReport(o, d, new Date(2026, 5, 2, 12));
   expect(r.instructions).toHaveLength(1);
   expect(r.instructions[0]?.sources[0]?.transcription).toBe('исходный текст');

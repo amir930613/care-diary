@@ -89,7 +89,7 @@ export interface Product {
 export type PhotoKind = 'package' | 'ingredients' | 'instructions' | 'other';
 export interface Photo {
   id: string;
-  owner: 'product' | 'journal' | 'source' | 'review';
+  owner: 'product' | 'journal' | 'source' | 'review' | 'record' | 'card';
   ownerId: string;
   kind: PhotoKind;
   blob: Blob;
@@ -229,7 +229,24 @@ export interface JournalEntry {
   updatedAt: ISO;
 }
 
-export type TrackerKind = 'feel' | 'sleep' | 'water' | 'temp' | 'weight' | 'height' | 'symptom' | 'feeding' | 'diaper';
+export type BaseKind = 'feel' | 'sleep' | 'water' | 'temp' | 'weight' | 'height' | 'symptom' | 'feeding' | 'diaper'
+  | 'bp' | 'sugar' | 'food' | 'move' | 'cycle' | 'head' | 'body';
+export type OwnKind = `own-${string}`;
+export type TrackerKind = BaseKind | OwnKind;
+
+/** A tracker or a habit the person made up. Records keep its title and unit, so they stay readable after it is removed. */
+export interface OwnTracker {
+  id: OwnKind;
+  title: string;
+  type: 'number' | 'scale' | 'yes' | 'timer';
+  unit?: string;
+  /** Numbers of one day are added up instead of averaged. */
+  sum?: boolean;
+  /** Shown with soft progress: a missed day takes nothing away. */
+  habit?: boolean;
+  /** Removed from the lists, the history stays. */
+  gone?: boolean;
+}
 
 /** One observation. The fields after `note` belong to single kinds, see trackers.ts. */
 export interface TrackRecord {
@@ -241,7 +258,7 @@ export interface TrackRecord {
   /** Missing while a sleep or a feeding is still going on. */
   end?: ISO;
   open?: boolean;
-  /** feel 1–5, temp °C, weight kg, height cm, water and formula ml, symptom 0–10. */
+  /** feel 1–5, temp °C, weight kg, height and head cm, water and formula ml, symptom and pain 0–10, upper pressure mm Hg, sugar mmol/l. */
   value?: number;
   tags?: string[];
   note?: string;
@@ -252,13 +269,23 @@ export interface TrackRecord {
   minutes?: number;
   before?: string;
   place?: string;
-  mode?: 'breast' | 'bottle' | 'solid';
+  mode?: 'breast' | 'bottle' | 'solid' | OwnTracker['type'];
   /** Seconds at each breast. */
   left?: number;
   right?: number;
   running?: { side: 'left' | 'right'; since: ISO };
   wet?: boolean;
   stool?: string;
+  /** Lower pressure and pulse. */
+  low?: number;
+  pulse?: number;
+  /** What happened after a new food. */
+  reaction?: string;
+  /** Place on the body map. */
+  region?: string;
+  /** First day of a cycle: how many days it lasted. */
+  days?: number;
+  unit?: string;
   /** Intake «when needed». */
   prnId?: string;
   /** Kept here, so the stock stays right after the item is removed from the list. */
@@ -266,6 +293,45 @@ export interface TrackRecord {
   dose?: string;
   createdAt: ISO;
   updatedAt: ISO;
+}
+
+export type CardKind = 'doctor' | 'visit' | 'doc' | 'lab' | 'vaccine' | 'tooth' | 'moment';
+/** One page of the health card. Values and ranges are copied from the paper as text and never interpreted. */
+export interface HealthCard {
+  id: string;
+  kind: CardKind;
+  title: string;
+  date?: DateKey;
+  time?: TimeKey;
+  /** Planned by a doctor and not done yet. */
+  planned?: boolean;
+  /** Days before a visit or a vaccination to be reminded on; missing = no reminder. */
+  remind?: number;
+  doctor?: string;
+  phone?: string;
+  place?: string;
+  value?: string;
+  unit?: string;
+  range?: string;
+  series?: string;
+  reaction?: string;
+  questions?: string;
+  result?: string;
+  tags?: string[];
+  note?: string;
+  createdAt: ISO;
+  updatedAt: ISO;
+}
+
+export interface Contact { name: string; phone: string }
+export type EmergencyField = 'allergies' | 'conditions' | 'medicines' | 'blood' | 'contacts';
+/** Allergies and illnesses live in `person`, so they are written down only once. */
+export interface Emergency {
+  blood?: string;
+  medicines?: string;
+  contacts?: Contact[];
+  /** What may be read on the locked screen. */
+  open?: EmergencyField[];
 }
 
 /** Something taken only when needed. The dose is typed in by the user, never suggested. */
@@ -318,6 +384,10 @@ export interface Settings {
   repeat?: { times: number; every: number };
   quiet?: { on: boolean; from: TimeKey; to: TimeKey; /** Also silence intakes: only with an explicit choice. */ intakes: boolean };
   timeZone?: string;
+  own?: OwnTracker[];
+  emergency?: Emergency;
+  /** One intake on the screen, two buttons. */
+  simple?: boolean;
   person?: { sex?: 'female' | 'male'; weightKg?: number; allergies?: string; conditions?: string; health?: HealthFlag[] };
 }
 

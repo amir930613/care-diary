@@ -78,6 +78,10 @@ export function reportDefinition(r: Report): TDocumentDefinitions {
     for (const h of r.health) body.push({ text: h.title, bold: true, margin: [0, 6, 0, 0], headlineLevel: 2 }, pairs(h.rows));
     if (r.prn.length) body.push(h2('По необходимости'), pairs(r.prn.map((p) => [`${fmtShort(p.date)}, ${fmtTime(p.at)}`, `${p.name}, ${p.dose}`])));
   }
+  if (o.cards && r.cards.length) {
+    body.push(h2('Медкарта'));
+    for (const c of r.cards) body.push({ text: c.title, bold: true, margin: [0, 6, 0, 0], headlineLevel: 2 }, pairs(c.rows));
+  }
   if (o.journal) {
     body.push(h2('Подробные записи'));
     if (!r.journal.length) body.push({ text: 'За период записей нет.', color: SOFT });

@@ -12,7 +12,7 @@ export function ReportScreen() {
   const today = toDateKey(new Date());
   const products = useProducts();
   const { toast, fail } = useFeedback();
-  const [o, setO] = useState<ReportOptions>({ from: shiftDate(today, -29), to: today, productIds: [], history: true, journal: true, skipped: true, questions: true, regimen: true, trackers: true });
+  const [o, setO] = useState<ReportOptions>({ from: shiftDate(today, -29), to: today, productIds: [], history: true, journal: true, skipped: true, questions: true, regimen: true, trackers: true, cards: true });
   const [r, setR] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
   const valid = isDateKey(o.from) && isDateKey(o.to) && o.from <= o.to;
@@ -44,6 +44,7 @@ export function ReportScreen() {
           <Switch label="История применения" checked={o.history} onChange={(history) => set({ history })} />
           <Switch label="Пропуски" checked={o.skipped} onChange={(skipped) => set({ skipped })} />
           <Switch label="Показатели" sub="Сон, температура, симптомы и другое" checked={o.trackers} onChange={(trackers) => set({ trackers })} />
+          <Switch label="Медкарта" sub="Анализы, визиты, прививки и документы" checked={o.cards} onChange={(cards) => set({ cards })} />
           <Switch label="Подробные записи" checked={o.journal} onChange={(journal) => set({ journal })} />
           <Switch label="Вопросы врачу" checked={o.questions} onChange={(questions) => set({ questions })} />
         </div></Section>
@@ -83,6 +84,7 @@ function Preview({ r }: { r: Report }) {
       {(o.history || o.skipped) && <><H>{o.history ? 'История применения' : 'Пропущенные записи'}</H>{tasks.length ? <ul className="divide-y divide-line">{tasks.map((t) => <li key={t.id} className="flex gap-3 py-2"><span className="nums w-[84px] shrink-0 text-soft">{fmtShort(t.date)}<br />{t.time}</span><span className="min-w-0 flex-1"><span className="font-medium">{t.snapshot.title}</span><br />{t.snapshot.dose}, {t.snapshot.route}{(t.log?.reason || t.log?.note) && <span className="block text-soft">{[t.log.reason, t.log.note].filter(Boolean).join('. ')}</span>}</span><span className="shrink-0 text-right">{TASK_STATE_LABEL[t.state]}{t.log?.at && <span className="nums block text-soft">{fmtTime(t.log.at)}</span>}</span></li>)}</ul> : <p className="text-soft">За период записей нет.</p>}</>}
       {o.trackers && r.health.length > 0 && <><H>Показатели</H>{r.health.map((h) => <div key={h.title} className="mb-4"><p className="font-semibold">{h.title}</p><Facts rows={h.rows.slice(-MAX_SHOWN)} />{h.rows.length > MAX_SHOWN && <p className="no-print text-soft">Ещё {h.rows.length - MAX_SHOWN} будет в файле.</p>}</div>)}</>}
       {o.trackers && r.prn.length > 0 && <><H>По необходимости</H><Facts rows={r.prn.map((p) => [`${fmtShort(p.date)}, ${fmtTime(p.at)}`, `${p.name}, ${p.dose}`])} /></>}
+      {o.cards && r.cards.length > 0 && <><H>Медкарта</H>{r.cards.map((h) => <div key={h.title} className="mb-4"><p className="font-semibold">{h.title}</p><Facts rows={h.rows} /></div>)}</>}
       {o.journal && <><H>Подробные записи</H>{r.journal.length === 0 && <p className="text-soft">За период записей нет.</p>}{r.journal.map((j) => { const rows = journalRows(j).filter(([k]) => k !== 'Вопрос врачу'); return rows.length > 0 && <div key={j.id} className="mb-3 break-inside-avoid"><p className="font-semibold">{fmtShort(j.date)}, {j.time}</p><Facts rows={rows} /></div>; })}</>}
       <p className="mt-6 text-soft">{generatedLine(r)}</p>
     </article>

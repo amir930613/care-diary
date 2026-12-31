@@ -2,6 +2,7 @@ import Dexie from 'dexie';
 import { setInstructionStatus } from './actions';
 import { activeProfile, CareDB, db, dbName, getSettings, patchSettings } from './db';
 import { toDateKey } from './format';
+import { keepOpen } from './lock';
 import { needsDoctor } from './person';
 import { prefs } from './prefs';
 import type { DateKey, Settings } from './types';
@@ -32,6 +33,7 @@ export async function listProfiles(): Promise<ProfileInfo[]> {
 
 export function openProfile(id: string): void {
   prefs.set('profile', id);
+  keepOpen();
   window.location.hash = '/today';
   window.location.reload();
 }

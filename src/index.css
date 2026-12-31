@@ -33,6 +33,14 @@
   --shadow: none; --shadow-up: 0 8px 20px rgb(0 0 0 / 0.45);
   color-scheme: dark;
 }
+/* Three in the morning: warm, dim, no blue. Lies over the dark theme while the night screen is open. */
+.dark.night {
+  --bg: #140d08; --surface: #24180f; --sunken: #1c120b; --ink: #f0d9bd; --soft: #c0a283; --faint: #a88c70; --head: #f0c594;
+  --line: #3d2a1b; --edge: #6b4d34; --bar: #24180f; --lift: #2d1f14; --plate: #cdb79c; --plate-in: #cdb79c;
+  --green: #e0a868; --fill: #e0a868; --on-green: #1c1007; --mist: #40291a; --on-mist: #f0c594; --sage: #7a5836; --beige: #35241a;
+  --clay: #f0c594; --clay-bg: #3a2616; --red: #ff9f86; --red-bg: #47201a; --plus: #e0a868; --on-plus: #1c1007; --toast: #40291a; --on-toast: #f0d9bd; --lime: #e0a868;
+  --chart-strong: #e0a868; --chart-calm: #7a5836;
+}
 @theme inline {
   --color-chart: var(--chart-strong); --color-head: var(--head); --color-lift: var(--lift); --color-on-mist: var(--on-mist); --color-plate-in: var(--plate-in); --color-toast: var(--toast); --color-on-toast: var(--on-toast); --color-lime: var(--lime); --color-edge: var(--edge); --color-plate: var(--plate); --color-plus: var(--plus); --color-on-plus: var(--on-plus); --radius-sheet: var(--sheet-radius);
   --font-sans: 'Manrope', -apple-system, 'Segoe UI', sans-serif;
@@ -120,3 +128,34 @@
 .body-region:focus-visible path { stroke: var(--green); stroke-width: 3; }
 @media (hover: hover) { .body-region:hover path { stroke: var(--green); stroke-opacity: 0.7; } }
 .recharts-surface:focus, .recharts-wrapper *:focus { outline: none; }
+/* Preparation: one glass, every movement repeats what the step says. */
+.prep-fill { animation: prep-fill 1.8s var(--ease-move) both; }
+@keyframes prep-fill { from { transform: translateY(190px); } }
+.prep-wave { animation: prep-wave 2.4s linear infinite; }
+@keyframes prep-wave { to { transform: translateX(80px); } }
+.prep-jet { stroke-dasharray: 130; animation: prep-jet 1.8s ease-in-out both; }
+@keyframes prep-jet { from { stroke-dashoffset: 130; } 25%, 72% { stroke-dashoffset: 0; } to { stroke-dashoffset: -130; } }
+.prep-drop { animation: prep-drop 1.3s cubic-bezier(0.5, 0, 0.9, 0.6) infinite both; }
+@keyframes prep-drop { 0% { transform: translateY(-20px); opacity: 0; } 15% { opacity: 1; } 80% { transform: translateY(112px); opacity: 1; } 100% { transform: translateY(124px); opacity: 0; } }
+.prep-spoon { transform-origin: 140px 20px; animation: prep-spoon 1.5s ease-in-out infinite alternate; }
+@keyframes prep-spoon { from { transform: rotate(-9deg); } to { transform: rotate(15deg); } }
+.prep-swirl { transform-origin: 120px 160px; animation: prep-swirl 1.5s ease-in-out infinite alternate; }
+@keyframes prep-swirl { from { transform: translateX(-9px); } to { transform: translateX(9px); } }
+.prep-hand { animation: prep-hand 6s linear infinite; }
+@keyframes prep-hand { to { transform: rotate(360deg); } }
+.prep-give { stroke-dasharray: 1; animation: draw 0.6s var(--ease-out-strong) 0.25s both; }
+@media (prefers-reduced-motion: reduce) { .prep * { animation: none !important; } .prep-jet { stroke-dashoffset: 0; } }
+/* Short lessons. */
+.lesson .in { animation: lesson-in 0.5s var(--ease-out-strong) both; animation-delay: var(--d, 0s); }
+@keyframes lesson-in { from { opacity: 0; transform: translate(var(--x, 0), var(--y, 16px)); } }
+.lesson .tap { animation: lesson-tap 0.5s var(--ease-out-strong) both; animation-delay: var(--d, 1s); }
+@keyframes lesson-tap { 40% { transform: scale(0.94); } }
+.lesson .swap { animation: lesson-swap 0.3s ease-out both; animation-delay: var(--d, 1.2s); }
+@keyframes lesson-swap { from { opacity: 0; } }
+.lesson .finger { animation: lesson-finger 1.1s var(--ease-out-strong) both; animation-delay: var(--d, 0.6s); }
+@keyframes lesson-finger { from { opacity: 0; transform: translate(46px, 70px); } 60% { opacity: 1; transform: none; } 78% { transform: scale(0.84); } 100% { opacity: 0; transform: none; } }
+.lesson .line { stroke-dasharray: 1; animation: draw 0.9s var(--ease-move) var(--d, 0.3s) both; }
+.lesson .fill { transform-origin: 0 50%; animation: lesson-fill linear both; }
+@keyframes lesson-fill { from { transform: scaleX(0); } }
+.lesson.paused * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { .lesson .in, .lesson .tap, .lesson .swap, .lesson .line { animation: fade 0.3s ease-out !important; animation-duration: 0.3s !important; } .lesson .finger { display: none; } }

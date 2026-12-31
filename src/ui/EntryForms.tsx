@@ -1,82 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Annoyed, Check, Frown, Laugh, Meh, Minus, Moon, Pause, Play, Plus, Smile, Sun } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Annoyed, Check, Frown, Laugh, Meh, Moon, Pause, Play, Smile, Sun } from 'lucide-react';
+import { useState } from 'react';
 import { db } from '../lib/db';
-import { fmtNumber, fmtTime, isDateKey, isTimeKey, relativeDay, shiftDate, toDateKey, toTimeKey } from '../lib/format';
+import { fmtNumber, fmtTime, isDateKey, isTimeKey, relativeDay, shiftDate, toDateKey } from '../lib/format';
 import { SLEEP_QUALITY, STOOL, WELLBEING } from '../lib/labels';
 import { ageInMonths } from '../lib/person';
-import { feedSeconds, finishFeeding, fmtMinutes, forgotten, openRecord, saveRecord, startSleep, stopSleep, switchSide, tracker, type NewRecord } from '../lib/trackers';
-import type { Settings, TrackerKind, TrackRecord } from '../lib/types';
+import { feedSeconds, finishFeeding, fmtMinutes, forgotten, openRecord, saveRecord, startSleep, stopSleep, switchSide, tracker } from '../lib/trackers';
+import type { TrackerKind, TrackRecord } from '../lib/types';
 import { useFeedback } from './feedback';
 import { useNow } from './hooks';
-import { Button, Chip, cx, Segmented, TextArea, TextField } from './kit';
+import { Amount, Form, Label, num, Save, she, toIso, useNote, useSave, useWhen, type FormProps } from './entry-kit';
+import { Button, Chip, cx, Segmented, TextField } from './kit';
+import { MoreForm } from './MoreForms';
 
-interface FormProps { s: Settings; record?: TrackRecord; onDone: (r?: TrackRecord) => void }
 export const FACES = [Frown, Annoyed, Meh, Smile, Laugh];
-/** «Уснул» or «Уснула»: the ending follows the profile. */
-export const she = (s: Settings, male: string, female: string): string => (s.person?.sex === 'female' ? female : male);
-const toIso = (date: string, time: string): string => new Date(`${date}T${time}:00`).toISOString();
-const num = (v: string): number | undefined => { const n = Number(v.trim().replace(/\s/g, '').replace(',', '.')); return v.trim() && Number.isFinite(n) ? n : undefined; };
-
-function useSave({ record, onDone }: FormProps) {
-  const { toast, fail } = useFeedback();
-  const [busy, setBusy] = useState(false);
-  const save = async (r: NewRecord) => {
-    setBusy(true);
-    try {
-      const saved = await saveRecord(record ? { ...record, ...r } : r);
-      navigator.vibrate?.(12);
-      if (record) toast('Запись изменена');
-      else toast('Записано', { action: { label: 'Отменить', run: () => void db.records.delete(saved.id).catch(fail) } });
-      onDone(saved);
-    } catch (e) { fail(e); } finally { setBusy(false); }
-  };
-  return { save, busy };
-}
-
-const Label = ({ children }: { children: ReactNode }) => <p className="mb-2 text-sm font-medium">{children}</p>;
-const Save = ({ busy, disabled }: { busy: boolean; disabled?: boolean }) => <Button type="submit" className="w-full" icon={Check} disabled={busy || disabled}>Сохранить</Button>;
-const Form = ({ children, onSubmit }: { children: ReactNode; onSubmit: () => void }) => <form noValidate className="grid gap-5 pt-2" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>{children}</form>;
-
-/** «Now» costs nothing; another time opens on request. */
-function useWhen(record?: TrackRecord) {
-  const [own, setOwn] = useState<{ date: string; time: string } | null>(() => (record ? { date: toDateKey(new Date(record.at)), time: fmtTime(record.at) } : null));
-  // An empty field is a mistake, not «now».
-  const ok = !own || (isDateKey(own.date) && isTimeKey(own.time));
-  const iso = () => (own ? toIso(own.date, own.time) : new Date().toISOString());
-  const view = own ? (
-    <div className="grid grid-cols-2 gap-3">
-      <TextField label="Дата" type="date" max={toDateKey(new Date())} value={own.date} onChange={(date) => setOwn({ ...own, date })} />
-      <TextField label="Время" type="time" value={own.time} onChange={(time) => setOwn({ ...own, time })} />
-    </div>
-  ) : <button type="button" onClick={() => { const d = new Date(); setOwn({ date: toDateKey(d), time: toTimeKey(d) }); }} className="flex min-h-12 items-center justify-between text-left"><span className="text-soft">Время: сейчас</span><span className="font-semibold text-green">Изменить</span></button>;
-  return { ok, iso, view };
-}
-const useNote = (record?: TrackRecord) => {
-  const [note, setNote] = useState(record?.note ?? '');
-  return { note, view: <TextArea label="Заметка" rows={2} value={note} onChange={setNote} placeholder="Можно не заполнять" /> };
-};
-/** A big number that can be typed or nudged. */
-function Amount({ label, unit, value, onChange, step, start, digits = 1, error }: { label: string; unit: string; value: string; onChange: (v: string) => void; step: number; start: number; digits?: number; error?: string }) {
-  const nudge = (d: number) => { const n = num(value); onChange(fmtNumber(Math.max(0, n === undefined ? start : Math.round((n + d) * 100) / 100), digits).replace(/\s/g, '')); };
-  const side = (icon: ReactNode, l: string, d: number) => <button type="button" aria-label={`${label}: ${l}`} onClick={() => nudge(d)} className="press grid size-14 shrink-0 place-items-center rounded-full border border-edge text-ink">{icon}</button>;
-  return (
-    <div>
-      <div className="flex items-center gap-3">
-        {side(<Minus size={22} aria-hidden />, 'меньше', -step)}
-        <label className="flex min-w-0 flex-1 items-baseline justify-center gap-1.5">
-          <span className="sr-only">{label}</span>
-          <input inputMode="decimal" autoComplete="off" value={value} placeholder={fmtNumber(start, digits)} aria-invalid={error ? true : undefined} onChange={(e) => onChange(e.target.value)} size={5}
-            className="nums min-h-14 w-full min-w-0 max-w-[5.2ch] rounded-card border-b-2 border-edge bg-transparent text-center text-[34px] font-semibold outline-none placeholder:text-faint focus:border-green" />
-          <span className="text-soft">{unit}</span>
-        </label>
-        {side(<Plus size={22} aria-hidden />, 'больше', step)}
-      </div>
-      {error && <p role="alert" className="mt-2 text-center text-sm text-red">{error}</p>}
-    </div>
-  );
-}
-
 export function Faces({ value, onPick }: { value?: number; onPick: (v: number) => void }) {
   return (
     <div role="group" aria-label="Самочувствие" className="-mx-1 grid grid-cols-5 gap-1">{FACES.map((F, i) => { const on = value === i + 1; return (
@@ -170,10 +107,10 @@ function WaterForm(p: FormProps) {
 }
 
 const PLACES = ['Подмышка', 'Лоб', 'Ухо', 'Рот', 'Другое'];
-const NUMBERS: Record<'temp' | 'weight' | 'height', { min: number; max: number; step: number; start: number; digits: number }> = {
-  temp: { min: 30, max: 45, step: 0.1, start: 36.6, digits: 1 }, weight: { min: 0.3, max: 400, step: 0.1, start: 60, digits: 2 }, height: { min: 20, max: 250, step: 0.5, start: 165, digits: 1 },
+const NUMBERS: Record<'temp' | 'weight' | 'height' | 'head', { min: number; max: number; step: number; start: number; digits: number }> = {
+  temp: { min: 30, max: 45, step: 0.1, start: 36.6, digits: 1 }, weight: { min: 0.3, max: 400, step: 0.1, start: 60, digits: 2 }, height: { min: 20, max: 250, step: 0.5, start: 165, digits: 1 }, head: { min: 20, max: 70, step: 0.5, start: 45, digits: 1 },
 };
-function NumberForm(p: FormProps & { kind: 'temp' | 'weight' | 'height' }) {
+function NumberForm(p: FormProps & { kind: 'temp' | 'weight' | 'height' | 'head' }) {
   const { save, busy } = useSave(p), when = useWhen(p.record), note = useNote(p.record);
   const o = NUMBERS[p.kind], t = tracker(p.kind);
   const last = useLiveQuery(async () => (await db.records.where('[kind+at]').between([p.kind, ''], [p.kind, '\uffff']).last())?.value ?? null, [p.kind]);
@@ -317,6 +254,7 @@ export function EntryForm({ kind, ...p }: FormProps & { kind: TrackerKind }) {
     case 'symptom': return <SymptomForm {...p} />;
     case 'feeding': return <FeedingForm {...p} />;
     case 'diaper': return <DiaperForm {...p} />;
-    default: return <NumberForm {...p} kind={kind} />;
+    case 'temp': case 'weight': case 'height': case 'head': return <NumberForm {...p} kind={kind} />;
+    default: return <MoreForm {...p} kind={kind} />;
   }
 }

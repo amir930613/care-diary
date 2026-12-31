@@ -75,7 +75,8 @@ export function unlockAudio(): void {
   try { audio ??= new AudioContext(); void audio.resume(); } catch { /* no sound on this device */ }
 }
 export function chime(): void {
-  if (!audio || audio.state !== 'running') return;
+  // The night screen is silent, whatever the settings say.
+  if (!audio || audio.state !== 'running' || document.documentElement.classList.contains('night')) return;
   for (const [i, f] of [659.25, 880].entries()) {
     const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.18;
     o.frequency.value = f;

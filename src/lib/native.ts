@@ -21,6 +21,11 @@ interface PhonePlugin {
   openSettings(o: { screen: 'notifications' | 'app' }): Promise<void>;
   /** What can hold reminders back. */
   obstacles(): Promise<{ battery: boolean; quiet: boolean }>;
+  /** Hides the content in the list of open apps. */
+  setPrivate(o: { on: boolean }): Promise<void>;
+  canBiometrics(): Promise<{ ok: boolean }>;
+  /** Fingerprint, face or the phone's own code. */
+  biometrics(): Promise<{ ok: boolean }>;
 }
 const Phone = registerPlugin<PhonePlugin>('Phone');
 export const android = Capacitor.getPlatform() === 'android';
@@ -50,6 +55,9 @@ export async function obstacles(): Promise<{ battery?: boolean; quiet?: boolean;
   if (!android) return {};
   try { return { ...(await Phone.obstacles()), exact: (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted' }; } catch { return {}; }
 }
+export async function setPrivate(on: boolean): Promise<void> { try { await Phone.setPrivate({ on }); } catch { /* older build of the shell */ } }
+export async function canBiometrics(): Promise<boolean> { try { return (await Phone.canBiometrics()).ok; } catch { return false; } }
+export async function biometrics(): Promise<boolean> { try { return (await Phone.biometrics()).ok; } catch { return false; } }
 export async function shareText(text: string, title: string): Promise<boolean> {
   try { await Share.share({ text, title, dialogTitle: title }); return true; } catch { return false; }
 }
