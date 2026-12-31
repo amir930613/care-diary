@@ -19,7 +19,7 @@ npm run icons             # regenerates icons and launch screens
 npm run build:standalone  # one HTML file for a quick look, no service worker
 ```
 
-Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Installation for users, in Russian: [docs/УСТАНОВКА.md](docs/УСТАНОВКА.md). Limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+Design rules: [docs/DESIGN.md](docs/DESIGN.md). Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Installation for users, in Russian: [docs/УСТАНОВКА.md](docs/УСТАНОВКА.md). Limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## Android and iPhone app
 
@@ -47,7 +47,12 @@ The app ships with a product catalogue: `src/data/catalog.json` (short retelling
 | `src/lib/regimen.ts` | Validation and import of the optional private file |
 | `src/lib/backup.ts`, `crypto.ts` | Backup, restoration, file migrations, AES-256-GCM with PBKDF2 |
 | `src/lib/report.ts`, `pdf.ts` | Report data, CSV, PDF with embedded Golos Text |
-| `src/lib/reminders.ts`, `timer.ts`, `ics.ts` | In-app reminders, timers, calendar file |
+| `src/lib/reminders.ts`, `timer.ts`, `ics.ts` | In-app reminders, repeats, quiet hours, timers, calendar file |
+| `src/lib/trackers.ts` | Mood, sleep, water, temperature, weight, height, symptoms, feeding, nappies |
+| `src/lib/inventory.ts`, `order.ts` | Stock counted from marked intakes; the only shop links the app may open |
+| `src/lib/act.ts` | Runs the buttons of a notification once |
+| `src/lib/help.ts`, `src/config/support.ts` | Help answers; support contacts, hidden while empty |
+| `src/guide/` | «Один день с дневником», the animated guide |
 | `src/screens/`, `src/ui/` | Screens and shared components |
 
 Three kinds of records are kept apart: `sources` (transcription, never edited by the app), `instructions` (current regimen with its basis) and `versions` (append-only history, so past days keep the regimen that was in force then).
@@ -58,4 +63,4 @@ Add a new `this.version(n + 1)` in `db.ts` and never edit a released one. If the
 
 ## Font licence
 
-Montserrat and Lora on screen, Golos Text in the PDF. All under the SIL Open Font License 1.1, see `src/assets/fonts/OFL.txt`.
+Manrope on screen, Golos Text in the PDF. All under the SIL Open Font License 1.1, see `src/assets/fonts/OFL.txt`.

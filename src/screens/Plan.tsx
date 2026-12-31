@@ -32,7 +32,7 @@ function Times({ value, onChange, error }: { value: Period[]; onChange: (v: Peri
   return <div><p className="mb-2 text-sm font-medium">Когда</p><div role="group" aria-label="Когда" className="flex flex-wrap gap-2">{PERIODS.map((p) => <Chip key={p} on={value.includes(p)} onClick={() => onChange(value.includes(p) ? value.filter((x) => x !== p) : [...value, p])}>{PERIOD_LABEL[p]}</Chip>)}</div>{error && <p role="alert" className="mt-1.5 text-sm text-red">{error}</p>}</div>;
 }
 const More = ({ title, children, open }: { title: string; children: ReactNode; open?: boolean }) => (
-  <details className="group" open={open || undefined}><summary className="flex min-h-11 items-center gap-1.5 text-sm font-medium text-green">{title}<ChevronDown size={17} aria-hidden className="transition group-open:rotate-180" /></summary><div className="grid gap-4 pt-1 text-sm">{children}</div></details>
+  <details className="group" open={open || undefined}><summary className="flex min-h-12 items-center gap-1.5 text-sm font-medium text-green">{title}<ChevronDown size={17} aria-hidden className="transition group-open:rotate-180" /></summary><div className="grid gap-4 pt-1 text-sm">{children}</div></details>
 );
 const daysText = (p: BrochurePlan): string => (p.phases ? [...p.phases].reduce<[number, number][]>((out, { days: [a, b] }) => { const l = out.at(-1); if (l && l[1] + 1 === a) l[1] = b; else out.push([a, b]); return out; }, []).map(([a, b]) => `${a}–${b}`).join(', ') : '');
 

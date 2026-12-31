@@ -138,7 +138,7 @@ export function BodyMap() {
         </Section>
       )}
       <details className="group mt-6 rounded-card bg-surface shadow-card"><summary className="flex min-h-14 items-center px-4 font-medium"><span className="flex-1">Выбрать область из списка</span><ChevronRight size={18} className="text-faint transition group-open:rotate-90" aria-hidden /></summary>
-        <div className="flex flex-wrap gap-2 px-4 pb-4">{REGIONS.filter((r) => r.views[view]).map((r) => <button key={r.id} type="button" aria-pressed={sel === r.id} onClick={() => pick(r.id)} className={cx('flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium', sel === r.id ? 'bg-green text-on-green' : 'bg-sunken')}>{active.has(r.id) && <span className="size-2 rounded-full bg-sage" aria-label="в схеме" />}{r.label}</button>)}</div>
+        <div className="flex flex-wrap gap-2 px-4 pb-4">{REGIONS.filter((r) => r.views[view]).map((r) => <button key={r.id} type="button" aria-pressed={sel === r.id} onClick={() => pick(r.id)} className={cx('flex min-h-12 items-center gap-2 rounded-full px-4 text-sm font-medium', sel === r.id ? 'bg-green text-on-green' : 'bg-sunken')}>{active.has(r.id) && <span className="size-2 rounded-full bg-sage" aria-label="в схеме" />}{r.label}</button>)}</div>
       </details>
       <Section title={sel ? 'Прошлые нанесения на эту область' : 'Прошлые нанесения'}>
         {past.length ? <List>{past.slice(0, 30).map((l) => <Row key={l.id} title={`${fmtShort(l.date)}${l.at ? `, ${fmtTime(l.at)}` : ''}`} sub={`${l.snapshot.title}. ${TASK_STATE_LABEL[l.status as 'done' | 'skipped']}`} to={`/day/${l.date}`} />)}</List> : <Card><p className="text-soft">Отметок о нанесении пока нет.</p></Card>}

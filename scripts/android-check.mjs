@@ -49,6 +49,8 @@ await p.getByRole('button', { name: 'Дальше' }).click();
 await p.getByRole('button', { name: 'Женский' }).click();
 await p.getByRole('button', { name: 'Ничего из этого' }).click();
 await p.getByRole('button', { name: 'Дальше' }).click();
+await p.getByRole('heading', { name: 'Что хотите вести?' }).waitFor(); await p.getByRole('button', { name: 'Дальше' }).click();
+await p.locator('.guide').waitFor(); await sleep(3); shot('1c-guide'); await p.getByRole('button', { name: 'Пропустить' }).click();
 const today = await p.evaluate(() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); });
 await p.getByLabel('Первый день').fill(today);
 await sleep(1); shot('2-plan');
@@ -94,7 +96,7 @@ sh('cmd statusbar expand-notifications'); await sleep(2); shot('6-notification')
 start(); await sleep(5);
 p = await web();
 await p.evaluate(() => { location.hash = '/today'; });
-await p.getByRole('button', { name: /^Отметить всё/ }).first().click();
+await p.getByRole('button', { name: /^Отметить все/ }).first().click();
 await sleep(2); shot('7-marked');
 if (PART !== 'sleep') {
 await p.evaluate(() => { location.hash = '/backup'; });

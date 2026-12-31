@@ -7,6 +7,9 @@
 - **Profiles**: each has its own database on this device. Reminders, backup and restore work for the open profile only.
 - **Seller's plan for adults** repeats a brochure. It is not medical advice, and it is unavailable for people under 18, in pregnancy and while breastfeeding.
 - **Date and time pickers** are the phone's own, so inside a field they follow the phone's region format. All other text uses the 24-hour format.
+- **Stock** is counted only from the answer to «На сколько приёмов хватает упаковки?» and real marks. Drops and pinches cannot be converted, so without an answer nothing is counted.
+- **One diary on two phones** is not possible: there is no server. A parent can send the other one a text summary of the day.
+- **Requests and reviews** are texts the person sends with the phone's own share window. The app does not know whether they were delivered.
 - **Body map** is a simplified drawing for orientation, not a medical atlas.
 - **Tested** in desktop Chrome at Pixel 7, iPhone 15 and iPhone SE screen sizes. Not tested on physical devices or in Safari/WebKit.
 - **Build tools**: `npm audit` lists moderate findings in workbox-build (glob, minimatch). They run only at build time and are not part of the app.

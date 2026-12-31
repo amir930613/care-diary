@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { confirmInstruction, fillProfile, onboard, open, tab } from './helpers';
 
 test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e; }); });
-const plus = async (page: Page, name: RegExp) => { await page.getByRole('button', { name: 'Записать', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name }).click(); };
+const plus = async (page: Page, name: RegExp) => { await page.getByRole('navigation').getByRole('button', { name: 'Записать', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name }).click(); };
 
 test('the film is offered once, can be driven by hand and ends in the plan', async ({ page }) => {
   await page.goto('./');

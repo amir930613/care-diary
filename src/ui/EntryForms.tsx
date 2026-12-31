@@ -79,7 +79,7 @@ export function Faces({ value, onPick }: { value?: number; onPick: (v: number) =
   return (
     <div role="group" aria-label="Самочувствие" className="-mx-1 grid grid-cols-5 gap-1">{FACES.map((F, i) => { const on = value === i + 1; return (
       <button key={i} type="button" aria-pressed={on} onClick={() => onPick(i + 1)} className={cx('press flex min-h-[84px] flex-col items-center justify-center gap-2 rounded-card', on ? 'bg-green text-on-green' : 'text-soft')}>
-        <F size={32} strokeWidth={1.6} aria-hidden /><span className={cx('text-[12.5px] leading-none max-[389px]:text-[11.5px] max-[389px]:tracking-tight', on && 'font-semibold')}>{WELLBEING[i]}</span>
+        <F size={32} strokeWidth={1.6} aria-hidden /><span className={cx('text-xs leading-none max-[389px]:tracking-[-0.03em]', on && 'font-semibold')}>{WELLBEING[i]}</span>
       </button>
     ); })}</div>
   );

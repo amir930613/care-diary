@@ -117,7 +117,7 @@ function Form({ ins, all, sources, products, settings }: { ins: Instruction; all
         {line('slots')}
         <Button small variant="secondary" icon={Plus} onClick={() => set({ slots: [...f.slots, { id: uid(), period: PERIODS.find((p) => !f.slots.some((s) => s.period === p)) ?? 'evening' }] })}>Добавить время</Button>
         <div><p className="mb-2 text-sm font-medium">Дни недели</p><div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Дни недели">
-          {WEEKDAY_ORDER.map((d) => { const on = !f.weekdays.length || f.weekdays.includes(d); return <button key={d} type="button" aria-pressed={on} onClick={() => { const cur = f.weekdays.length ? f.weekdays : [...WEEKDAY_ORDER]; const next = cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]; if (next.length) set({ weekdays: next.length === 7 ? [] : next }); }} className={`min-h-11 rounded-xl text-sm font-medium transition ${on ? 'bg-green text-on-green' : 'bg-sunken text-soft'}`}>{weekdayShort(d)}</button>; })}
+          {WEEKDAY_ORDER.map((d) => { const on = !f.weekdays.length || f.weekdays.includes(d); return <button key={d} type="button" aria-pressed={on} onClick={() => { const cur = f.weekdays.length ? f.weekdays : [...WEEKDAY_ORDER]; const next = cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]; if (next.length) set({ weekdays: next.length === 7 ? [] : next }); }} className={`min-h-12 rounded-xl text-sm font-medium transition ${on ? 'bg-green text-on-green' : 'bg-sunken text-soft'}`}>{weekdayShort(d)}</button>; })}
         </div></div>
         <div className="grid grid-cols-2 gap-3">
           <TextField label="Начало" type="date" value={f.startDate} error={err('startDate')} onChange={(v) => set({ startDate: isDateKey(v) ? v : '' })} />

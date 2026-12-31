@@ -144,7 +144,7 @@ function EntryForm({ initial, isNew }: { initial: JournalEntry; isNew: boolean }
 function Scale({ label, names, value, onChange }: { label: string; names: string[]; value?: number; onChange: (v?: number) => void }) {
   return (
     <fieldset><legend className="mb-2.5 flex w-full justify-between font-medium">{label}<span className="text-sm font-normal text-soft">{value ? names[value - 1] : ''}</span></legend>
-      <div className="grid grid-cols-5 gap-1.5">{names.map((n, i) => { const v = i + 1, on = value !== undefined && v <= value; return <button key={n} type="button" aria-pressed={value === v} aria-label={`${label}: ${n}`} onClick={() => onChange(value === v ? undefined : v)} className="grid h-11 place-items-center active:scale-95"><span className={cx('h-3 w-full rounded-full transition-colors duration-200', on ? 'bg-green' : 'bg-sage/40')} /></button>; })}</div>
+      <div className="grid grid-cols-5 gap-1.5">{names.map((n, i) => { const v = i + 1, on = value !== undefined && v <= value; return <button key={n} type="button" aria-pressed={value === v} aria-label={`${label}: ${n}`} onClick={() => onChange(value === v ? undefined : v)} className="grid h-12 place-items-center active:scale-95"><span className={cx('h-3 w-full rounded-full transition-colors duration-200', on ? 'bg-green' : 'bg-sage/40')} /></button>; })}</div>
     </fieldset>
   );
 }

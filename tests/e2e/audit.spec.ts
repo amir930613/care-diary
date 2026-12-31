@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { confirmInstruction, onboard, open } from './helpers';
+import { onboard, open } from './helpers';
 
+test.setTimeout(60_000);
 test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e; }); });
-const ROUTES = ['today', 'health', 'health/add', 'health/temp', 'health/water', 'health/sleep', 'calendar', 'journal', 'journal/new', 'report', 'ask', 'search', 'stats', 'body', 'products', 'catalog', 'inventory', 'shopping', 'product/shield', 'product/shield/edit', 'product/nigari', 'instruction/i1', 'edit/i1', 'plan', 'prep', 'profiles', 'profile', 'settings', 'reminders', 'check', 'backup', 'install', 'about', 'help', 'help/missed', 'request', 'request?topic=app', 'danger'];
+const ROUTES = ['today', 'health', 'health/add', 'health/temp', 'health/water', 'health/sleep', 'calendar', 'journal', 'journal/new', 'report', 'ask', 'search', 'stats', 'body', 'products', 'catalog', 'inventory', 'shopping', 'product/shield', 'product/shield/edit', 'product/nigari', 'instruction/ANY', 'edit/ANY', 'plan', 'prep', 'profiles', 'profile', 'settings', 'reminders', 'check', 'backup', 'install', 'about', 'help', 'help/missed', 'request', 'request?topic=app', 'danger'];
 
 /** Measures what a person would trip over: overflow, small text, small targets, nameless buttons, weak contrast. */
 const measure = (page: Page) => page.evaluate(() => {
@@ -45,9 +46,13 @@ async function look(page: Page): Promise<Record<string, string[]>> {
   return bad;
 }
 const seed = async (page: Page) => {
-  await onboard(page, true, { birth: '1990-05-10' });
-  await confirmInstruction(page, 'i1');
-  await confirmInstruction(page, 'i5', { regions: ['Шея'], slots: [{ period: 'Вечер', time: '21:00' }] });
+  await onboard(page, false, { birth: '1990-05-10' });
+  await open(page, '/plan');
+  await page.getByRole('button', { name: /^Начать/ }).click();
+  await expect(page.getByTestId('task').first()).toBeVisible();
+  await page.getByTestId('task').first().getByRole('button', { name: /^Отметить выполненным/ }).click();
+  const any = await page.evaluate(() => new Promise<string>((done) => { const o = indexedDB.open('care-diary'); o.onsuccess = () => { const g = o.result.transaction('instructions').objectStore('instructions').getAll(); g.onsuccess = () => { o.result.close(); done((g.result as { id: string; status: string }[]).find((i) => i.status === 'confirmed')!.id); }; }; }));
+  for (const [i, r] of ROUTES.entries()) ROUTES[i] = r.replace(/ANY$/, any);
   await page.evaluate(() => new Promise<void>((done, fail) => {
     const o = indexedDB.open('care-diary'); o.onerror = fail;
     o.onsuccess = () => {
@@ -61,6 +66,24 @@ for (const theme of ['light', 'dark'] as const) test(`every screen is readable a
   await page.emulateMedia({ colorScheme: theme });
   await seed(page);
   expect(await look(page)).toEqual({});
+});
+test('sheets are readable and easy to hit in both themes', async ({ page }) => {
+  await seed(page);
+  const bad: Record<string, string[]> = {};
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const k of ['Самочувствие', 'Сон', 'Вода', 'Температура', 'Приём по необходимости', 'Симптом']) {
+      await open(page, '/health');
+      await page.getByRole('navigation').getByRole('button', { name: 'Записать', exact: true }).click();
+      const row = page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${k}`) });
+      await page.waitForTimeout(450);
+      if (k === 'Самочувствие') { const l = await measure(page); if (l.length) bad[`${colorScheme} plus`] = l; }
+      if (await row.count()) { await row.click(); await page.waitForTimeout(450); const l = await measure(page); if (l.length) bad[`${colorScheme} ${k}`] = l; }
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  }
+  expect(bad).toEqual({});
 });
 test('text at 200% stays inside the screen', async ({ page }) => {
   await seed(page);
