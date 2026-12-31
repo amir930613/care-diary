@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowUpRight, ChevronRight, CircleHelp, GraduationCap, ImagePlus, MessageCircleQuestion, MessageSquareText, Phone, Play, SearchX, Stethoscope, Trash2 } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, CircleHelp, ImagePlus, MessageCircleQuestion, Phone, SearchX, Stethoscope, Trash2 } from 'lucide-react';
 import { useDeferredValue, useRef, useState } from 'react';
 import { channels, SUPPORT, type Channel } from '../config/support';
 import { db } from '../lib/db';
@@ -38,13 +38,10 @@ export function Help() {
         {kind === 'danger' && <Danger />}{kind === 'medical' && <AskDoctor text={late} />}
         {found.length > 0 ? <Lines list={found.slice(0, 8)} /> : !kind && <div className="py-6 text-center"><SearchX size={28} strokeWidth={1.6} className="mx-auto text-faint" aria-hidden /><p className="mt-3" role="status">Такого ответа нет. Попробуйте другое слово или опишите, что случилось.</p></div>}
       </div> : <>
-        <button type="button" onClick={() => go('/guide')} className="press mt-4 flex w-full items-center gap-4 rounded-card bg-surface p-4 text-left shadow-card"><span className="grid size-13 shrink-0 place-items-center rounded-full bg-green text-on-green"><Play size={24} fill="currentColor" strokeWidth={0} className="translate-x-0.5" aria-hidden /></span><span className="flex-1"><span className="block text-lg font-semibold">Один день с дневником</span><span className="block text-sm text-soft">Меньше минуты, можно трогать</span></span></button>
-        <button type="button" onClick={() => go('/lessons')} className="mt-3 flex min-h-14 w-full items-center gap-3 text-left font-medium"><GraduationCap size={23} strokeWidth={1.7} className="text-soft" aria-hidden /><span className="flex-1">Короткие уроки, 13 секунд каждый</span><ChevronRight size={18} className="text-faint" aria-hidden /></button>
-        <div className="divide-y divide-line border-y border-line">{groups.map((g) => (
+        <div className="mt-4 divide-y divide-line border-y border-line">{groups.map((g) => (
           <details key={g} open={open === g} onToggle={(e) => { if (e.currentTarget.open) setOpen(g); else if (open === g) setOpen(null); }}><summary className="flex min-h-14 items-center justify-between gap-3"><h2 className="text-lg font-semibold">{g}</h2><ChevronRight size={19} className={`text-faint transition-transform duration-200 ${open === g ? 'rotate-90' : ''}`} aria-hidden /></summary><div className="pb-2"><Lines list={ANSWERS.filter((a) => a.group === g)} /></div></details>
         ))}</div>
       </>}
-      <div className="mt-6 grid gap-2.5"><Button variant="outline" icon={MessageSquareText} onClick={() => go('/request')}>Не нашли ответ? Напишите</Button><Button variant="outline" icon={Stethoscope} onClick={() => go('/ask')}>Вопрос врачу</Button></div>
     </Page>
   );
 }
@@ -59,7 +56,6 @@ export function HelpAnswer({ id }: { id: string }) {
       <div className="mt-4 grid gap-3 text-[17px] leading-relaxed">{a.body.map((p) => <p key={p}>{p}</p>)}</div>
       {a.to && a.button && <Button className="mt-6 w-full" onClick={() => go(a.to!)}>{a.button}</Button>}
       <section className="mt-8"><h3 className="text-sm text-soft">Рядом по теме</h3><Lines list={near} /></section>
-      <Button variant="outline" className="mt-5 w-full" icon={MessageSquareText} onClick={() => go('/request?topic=unclear')}>Не помогло</Button>
     </Page>
   );
 }

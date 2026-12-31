@@ -2,17 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { confirmInstruction, fillProfile, onboard, open, tab } from './helpers';
 
 test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e; }); });
-const plus = async (page: Page, name: RegExp) => { await page.getByRole('navigation').getByRole('button', { name: 'Записать', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name }).click(); };
+/** A record of an earlier kind is made on its own screen: the menu holds only the intakes. */
+const record = async (page: Page, kind: string) => { await open(page, `/health/${kind}`); await page.getByRole('main').getByRole('button', { name: 'Записать', exact: true }).first().click(); };
 
-test('the film is offered once, can be driven by hand and ends in the plan', async ({ page }) => {
-  await page.goto('./');
-  await page.getByLabel('Имя').fill('Анна');
-  await page.getByLabel('Дата рождения').fill('1990-05-10');
-  await page.getByRole('button', { name: 'Дальше' }).click();
-  await page.getByRole('button', { name: 'Женский' }).click();
-  await page.getByRole('button', { name: 'Ничего из этого' }).click();
-  await page.getByRole('button', { name: 'Дальше' }).click();
-  await page.getByRole('button', { name: 'Дальше' }).click();
+test('the film can be driven by hand and leaves nothing in the diary', async ({ page }) => {
+  await onboard(page, false, { birth: '1990-05-10' });
+  await open(page, '/guide?next=/plan');
   const film = page.getByRole('dialog', { name: 'Один день с дневником' });
   await expect(film.getByText('Пример')).toBeVisible();
   const at = (n: number, acted?: boolean) => expect(film).toHaveAttribute(acted === undefined ? 'data-scene' : 'data-acted', acted === undefined ? String(n) : String(acted));
@@ -50,8 +45,7 @@ test('the film is offered once, can be driven by hand and ends in the plan', asy
   // Nothing from the film stays in the diary.
   await open(page, '/shopping');
   await expect(page.getByText('Список пуст')).toBeVisible();
-  await tab(page, 'Ещё');
-  await page.getByRole('button', { name: /^Как пользоваться/ }).click();
+  await open(page, '/guide');
   await expect(film).toBeVisible();
   await film.getByRole('button', { name: 'Пропустить' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Сегодня/ })).toBeVisible();
@@ -60,7 +54,7 @@ test('the film is offered once, can be driven by hand and ends in the plan', asy
 test('quick records: temperature, water, symptom, undo and correction', async ({ page }) => {
   await onboard(page, false, { birth: '1990-05-10' });
   await open(page, '/health');
-  await plus(page, /^Самочувствие/);
+  await record(page, 'feel');
   await page.getByRole('dialog').getByRole('button', { name: 'Хорошо' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Сохранить' }).click();
   await page.getByRole('status').getByRole('button', { name: 'Отменить' }).click();
@@ -76,7 +70,7 @@ test('quick records: temperature, water, symptom, undo and correction', async ({
   await page.reload();
   await expect(page.getByRole('main').getByText('38,2').first()).toBeVisible();
   await open(page, '/calendar');
-  await expect(page.getByRole('heading', { level: 1, name: 'История по дням' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'История приёмов' })).toBeVisible();
 });
 
 test('a question goes to the doctor report, a dangerous one shows 112', async ({ page }) => {
@@ -110,12 +104,6 @@ test('the order button leads to the clean product page', async ({ page }) => {
   expect(await a.getAttribute('rel')).toContain('noreferrer');
   await open(page, '/product/doula');
   await expect(page.getByRole('link', { name: /foodnative/ })).toHaveCount(0);
-  // Private opinion about a product.
-  await page.getByText('Мой отзыв', { exact: true }).click();
-  await page.getByRole('button', { name: 'Написать' }).click();
-  await page.getByRole('button', { name: 'Общая оценка: Хорошо' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Сохранить' }).click();
-  await expect(page.getByRole('img', { name: 'Оценка 4 из 5' })).toBeVisible();
 });
 
 test('a break in the course empties its days', async ({ page }) => {
@@ -133,23 +121,23 @@ test('a break in the course empties its days', async ({ page }) => {
   await expect(page.getByTestId('task')).toHaveCount(0);
 });
 
-test('a baby: feeding, sleep and the summary for the second parent', async ({ page }) => {
+test('a sleep in progress stays on «Сегодня» until it ends', async ({ page }) => {
   await onboard(page, false, { name: 'Соня', birth: new Date(Date.now() - 200 * 864e5).toISOString().slice(0, 10) });
-  await plus(page, /^Подгузник/);
+  await record(page, 'diaper');
   await page.getByRole('dialog').getByRole('button').filter({ hasText: /Мокрый/ }).first().click();
   const save = page.getByRole('dialog').getByRole('button', { name: 'Сохранить' });
   if (await save.isVisible()) await save.click();
-  await plus(page, /^Сон/);
+  await record(page, 'sleep');
   await page.getByRole('dialog').getByRole('button', { name: /^Уснул/ }).click();
+  await open(page, '/today');
   await expect(page.getByText(/^Спит с/)).toBeVisible();
   await page.reload();
   await expect(page.getByText(/^Спит с/)).toBeVisible();
   await page.getByRole('button', { name: /^Проснул/ }).click();
-  await page.getByRole('button', { name: 'Передать смену' }).click();
-  await expect(page.getByLabel('Текст для второго взрослого')).toHaveValue(/Соня[\s\S]*Подгузники: 1/);
+  await expect(page.getByText(/^Спит с/)).toHaveCount(0);
 });
 
-test('the second profile starts without the film', async ({ page }) => {
+test('the second profile starts with its own schedule', async ({ page }) => {
   await onboard(page, false);
   await open(page, '/profiles');
   await page.getByRole('button', { name: 'Добавить профиль' }).click();
@@ -160,8 +148,9 @@ test('the second profile starts without the film', async ({ page }) => {
 test('a forgotten sleep can be ended with its real time, an empty time is refused', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-06-10T20:00:00+02:00'));
   await onboard(page, false, { name: 'Соня', birth: '2025-12-01' });
-  await plus(page, /^Сон/);
+  await record(page, 'sleep');
   await page.getByRole('dialog').getByRole('button', { name: /^Уснул/ }).click();
+  await open(page, '/today');
   await expect(page.getByText(/^Спит с 20:00/)).toBeVisible();
   await page.clock.setFixedTime(new Date('2026-06-11T21:30:00+02:00'));
   await page.reload();
@@ -174,7 +163,7 @@ test('a forgotten sleep can be ended with its real time, an empty time is refuse
   await page.getByRole('main').getByRole('button', { name: /11 ч 10 мин/ }).first().click();
   await expect(page.getByLabel('Время засыпания')).toHaveValue('20:00');
   // A cleared time never turns into «now».
-  await plus(page, /^Подгузник/);
+  await record(page, 'diaper');
   await form.getByRole('button', { name: 'Мокрый' }).click();
   await form.getByRole('button', { name: /^Время: сейчас/ }).click();
   await form.getByLabel('Время', { exact: true }).fill('');
@@ -184,7 +173,8 @@ test('a forgotten sleep can be ended with its real time, an empty time is refuse
 test('a dose taken before midnight is still mentioned after it', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-06-10T23:50:00+02:00'));
   await onboard(page, false, { birth: '1990-05-10' });
-  await plus(page, /^Приём по необходимости/);
+  await tab(page, 'Средства');
+  await page.getByRole('button', { name: /^Лекарство по необходимости/ }).click();
   const form = page.getByRole('dialog');
   await form.getByLabel('Название').fill('Средство');
   await form.getByLabel('Доза').fill('1 штука');

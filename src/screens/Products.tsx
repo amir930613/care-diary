@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Boxes, ChevronRight, FlaskConical, PencilLine, Plus, ScrollText, ShieldAlert, QrCode } from 'lucide-react';
+import { Boxes, ChevronRight, FlaskConical, PencilLine, Pill, Play, Plus, ScrollText, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { db } from '../lib/db';
 import { daysBetween, fmtDate, fmtDay, fmtShort, fmtTime, shiftDate, toDateKey } from '../lib/format';
@@ -10,22 +10,21 @@ import { isChild, needsDoctor } from '../lib/person';
 import { go } from '../lib/router';
 import { courseEnd, onDate } from '../lib/schedule';
 import type { DateKey, Instruction, Product, Settings } from '../lib/types';
-import { AskDoctor } from '../ui/AskDoctor';
+import { openEntry } from '../ui/entry-store';
 import { useFeedback } from '../ui/feedback';
 import { usePhotos, useProducts, useRegimen, useStock, type StockInfo } from '../ui/hooks';
 import { Button, Card, cx, Empty, Facts, Fold, IconButton, Lift, List, Notice, Page, Row, Section, Switch, TabHeader, TextArea, TextField } from '../ui/kit';
 import { OrderBlock } from '../ui/Order';
 import { PhotoAdder, PhotoStrip, ProductThumb, ProductThumbs } from '../ui/photos';
-import { ReviewBlock } from '../ui/ReviewBlock';
 import { StockFields, StockSheet } from '../ui/StockSheet';
 
 const whenText = (i: Instruction, times: Settings['periodTimes']): string => (i.confirmed?.slots ?? []).map((x) => `${PERIOD_LABEL[x.period].toLowerCase()} ${x.time ?? times[x.period]}`).join(', ');
 
 export type MeansTab = 'products' | 'catalog' | 'inventory' | 'shopping';
-const TABS: [MeansTab, string][] = [['products', 'Моя схема'], ['catalog', 'Каталог'], ['inventory', 'Запасы'], ['shopping', 'Покупки']];
+const TABS: [MeansTab, string][] = [['products', 'Моя схема'], ['catalog', 'Каталог']];
 export const MeansHeader = ({ tab, flush }: { tab: MeansTab; flush?: boolean }) => (
   <TabHeader title="Средства" flush={flush}>
-    <div role="tablist" aria-label="Средства" className="no-scrollbar -mx-2 mt-2 flex justify-between overflow-x-auto">{TABS.map(([k, l]) => (
+    <div role="tablist" aria-label="Средства" className="no-scrollbar -mx-2 mt-2 flex gap-5 overflow-x-auto">{TABS.map(([k, l]) => (
       <button key={k} type="button" role="tab" aria-selected={k === tab} onClick={() => go(`/${k}`, true)} className={cx('relative min-h-12 shrink-0 px-2 text-sm font-semibold transition-colors', k === tab ? 'text-ink' : 'text-soft')}>{l}{k === tab && <span aria-hidden className="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-lime" />}</button>
     ))}</div>
   </TabHeader>
@@ -56,11 +55,10 @@ export function Products() {
       {([['Сейчас принимаете', now, undefined], ['Дальше по схеме', later, undefined], ['На паузе', paused, 'на паузе'], ['Курс закончен', over, 'закончено']] as const).map(([title, list, note]) => list.length > 0 && <section key={title} className="mt-5"><h2 className="text-xl font-semibold">{title}</h2><ul className="divide-y divide-line">{list.map((x) => row(x, note))}</ul></section>)}
       <Button className="mt-5 w-full" variant={all.length ? 'outline' : 'primary'} icon={Plus} onClick={() => go('/plan')}>{all.length ? 'Добавить средство' : 'Составить схему'}</Button>
       <Button className="mt-2.5 w-full" variant="quiet" icon={FlaskConical} onClick={() => go('/mix')}>Смешать два чая</Button>
-      {(written > 0 || all.length > 0) && <List className="mt-6">
-        {all.length > 0 && <Row icon={QrCode} title="Передать схему" sub="Код для второго родителя или няни" to="/share" />}
-        {all.some((x) => x.i.confirmed?.preparation) && <Row icon={FlaskConical} title="Как приготовить" to="/prep" />}
+      <List className="mt-6">
+        <Row icon={Pill} title="Лекарство по необходимости" sub="Например, от боли или температуры" onClick={() => openEntry('prn')} />
         {written > 0 && <Row icon={ScrollText} title="Рукописная схема" to="/sources" />}
-      </List>}
+      </List>
     </>
   );
 }
@@ -114,7 +112,6 @@ export function ProductScreen({ id }: { id: string }) {
   const active = reg.instructions.filter((i) => i.productIds.includes(id) && i.confirmed && (i.status === 'confirmed' || i.status === 'paused'));
   const main = photos[0], s = p.stock, st = stock.state.get(id), issues = stockIssues(p, today, st);
   const doctor = needsDoctor(reg.settings, today), child = !reg.settings.personBirthDate || isChild(reg.settings.personBirthDate, today);
-  const prep = active.find((i) => i.confirmed?.preparation);
   return (
     <Page title="Средство" fallback="/products" help="product" action={<IconButton icon={PencilLine} label="Изменить карточку" onClick={() => go(`/product/${id}/edit`)} />}>
       <div className="rounded-card bg-surface p-4 shadow-card">
@@ -132,7 +129,7 @@ export function ProductScreen({ id }: { id: string }) {
       {p.identity === 'unresolved' && <div className="mt-4"><Notice>Средство не опознано. Сверьте упаковку, затем исправьте название в карточке. До этого назначение нельзя подтвердить.</Notice></div>}
       <div className="mt-5 grid gap-2.5">
         {!active.length && p.identity === 'known' && <Button icon={Plus} onClick={() => go(!doctor && p.brochure?.adultPlan ? '/plan' : `/add/${id}`)}>Добавить в схему</Button>}
-        {prep && <Button variant="outline" icon={FlaskConical} onClick={() => go(`/prep/${prep.id}`)}>Как приготовить</Button>}
+        <Button variant="outline" icon={Play} onClick={() => go(active[0] ? `/how/${active[0].id}` : `/how/product/${id}`)}>Как принимать</Button>
       </div>
       {/* No shop in a child's profile, unless the doctor has already put the product into the schedule. */}
       {p.identity === 'known' && <div className="mt-2.5"><OrderBlock p={p} link={!child || active.length > 0} /></div>}
@@ -165,13 +162,11 @@ export function ProductScreen({ id }: { id: string }) {
 
       <Fold title="Фотографии"><div className="grid gap-4"><PhotoStrip owner="product" ownerId={id} /><PhotoAdder owner="product" ownerId={id} kinds /></div></Fold>
 
-      <Fold title="Мои записи"><div>{p.notes ? <p className="whitespace-pre-line">{p.notes}</p> : <p className="text-soft">Заметок пока нет.</p>}<Button small variant="secondary" icon={PencilLine} className="mt-4" onClick={() => go(`/product/${id}/edit`)}>Изменить</Button></div></Fold>
+      {p.notes && <Fold title="Мои записи"><div><p className="whitespace-pre-line">{p.notes}</p><Button small variant="secondary" icon={PencilLine} className="mt-4" onClick={() => go(`/product/${id}/edit`)}>Изменить</Button></div></Fold>}
 
       {logs.length > 0 && <Section title="История применения">
         <List>{logs.slice(0, 20).map((l) => <Row key={l.id} title={`${fmtShort(l.date)}, ${l.at ? fmtTime(l.at) : l.snapshot.time}`} sub={`${TASK_STATE_LABEL[l.status as 'done' | 'skipped']}${l.note ? `. ${l.note}` : ''}`} to={`/day/${l.date}`} />)}</List>
       </Section>}
-      <Fold title="Мой отзыв"><ReviewBlock p={p} /></Fold>
-      <AskDoctor about={p.name} className="mt-4 w-full" />
       {stockOpen && <StockSheet p={p} left={st?.left} onClose={() => setStockOpen(false)} />}
     </Page>
   );

@@ -6,13 +6,10 @@ import { fmtAge, HEALTH_LABEL, isChild } from '../lib/person';
 import { deleteProfile, listProfiles, newProfile, openProfile, saveProfile, type ProfileInfo } from '../lib/profiles';
 import { exportBackup, forgetLastExport } from '../lib/backup';
 import { saveFile } from '../lib/blobs';
-import { patchSettings } from '../lib/db';
 import { ensureCatalogue } from '../lib/builtin';
-import { prefs } from '../lib/prefs';
 import { go } from '../lib/router';
 import { requestPersistence } from '../lib/storage';
-import type { HealthFlag, Settings, TrackerKind } from '../lib/types';
-import { TrackerPicker } from './Health';
+import type { HealthFlag, Settings } from '../lib/types';
 import { useFeedback } from '../ui/feedback';
 import { useSettings } from '../ui/hooks';
 import { Button, Card, Chip, cx, Field, IconButton, List, Notice, Page, Row, Segmented, Sheet, TextArea, TextField } from '../ui/kit';
@@ -94,9 +91,7 @@ export function ProfileSetup({ s }: { s: Settings }) {
   const { fail } = useFeedback();
   const today = toDateKey(new Date());
   const [others, setOthers] = useState<ProfileInfo[]>([]);
-  const [step, setStep] = useState<'who' | 'health' | 'track'>('who');
-  const [picked, setPicked] = useState<TrackerKind[]>([]);
-  const [more, setMore] = useState(false);
+  const [step, setStep] = useState<'who' | 'health'>('who');
   const [name, setName] = useState(s.personName ?? '');
   const [birth, setBirth] = useState(s.personBirthDate ?? '');
   const [sex, setSex] = useState(s.person?.sex);
@@ -111,21 +106,17 @@ export function ProfileSetup({ s }: { s: Settings }) {
     setBusy(true);
     try {
       await saveProfile({ personName: name.trim(), personBirthDate: birth, person: { ...s.person, sex, health: child ? undefined : health?.filter((f) => flags.includes(f)) } });
-      if (!s.onboarded) await patchSettings({ trackers: picked });
       void requestPersistence();
       await ensureCatalogue();
-      go(s.onboarded ? '/today' : !others.length && !prefs.get('guide-seen', false) ? '/guide?next=/plan' : '/plan', true);
+      go(s.onboarded ? '/today' : '/plan', true);
     } catch (e) { fail(e); setBusy(false); }
   };
-  /** A diary from an earlier version already knows what it keeps. */
-  const leave = () => { if (s.onboarded) void finish(); else { setStep('track'); window.scrollTo(0, 0); } };
   const next = () => {
     if (step === 'who') {
       if (!name.trim() || !okBirth) return setTried(true);
       setTried(false);
-      if (child) leave(); else { setStep('health'); window.scrollTo(0, 0); }
-    } else if (step === 'health') { if (!sex || !health) setTried(true); else leave(); }
-    else void finish();
+      if (child) void finish(); else { setStep('health'); window.scrollTo(0, 0); }
+    } else if (step === 'health') { if (!sex || !health) setTried(true); else void finish(); }
   };
   const cancel = async () => { try { const back = others[0]; const me = (await listProfiles()).find((p) => p.active); if (me) await deleteProfile(me.id); if (back) openProfile(back.id); } catch (e) { fail(e); } };
   return (
@@ -141,10 +132,6 @@ export function ProfileSetup({ s }: { s: Settings }) {
             <TextField label="Имя" value={name} onChange={setName} error={tried && !name.trim() ? 'Укажите имя.' : undefined} />
             <TextField label="Дата рождения" type="date" max={today} value={birth} onChange={setBirth} error={tried && !okBirth ? 'Укажите дату рождения.' : undefined} hint={okBirth ? `${child ? 'Ребёнок' : 'Взрослый'}, ${fmtAge(birth, today)}` : 'По возрасту дневник поймёт, взрослый это или ребёнок'} />
           </Card>
-        </> : step === 'track' ? <>
-          <div className="px-1"><h1 className="text-2xl leading-tight font-semibold tracking-[-0.022em]">Что хотите вести?</h1><p className="mt-2 mb-4 text-soft">Отметьте, что нужно каждый день. Можно ничего не выбирать и добавить позже.</p></div>
-          <Card className="py-1!"><TrackerPicker s={{ personBirthDate: birth }} value={picked} onChange={setPicked} few={!more} /></Card>
-          {!more && <Button variant="quiet" className="mt-2 w-full" onClick={() => setMore(true)}>Показать все</Button>}
         </> : <>
           <div className="px-1"><h1 className="text-2xl leading-tight font-semibold tracking-[-0.022em]">Что важно знать?</h1><p className="mt-2 mb-6 text-soft">От этого зависит, какие средства можно предлагать.</p></div>
           <Card className="grid gap-6">
@@ -157,7 +144,7 @@ export function ProfileSetup({ s }: { s: Settings }) {
         </>}
         <Button type="submit" className="mt-5 w-full" disabled={busy}>Дальше</Button>
       </form>
-      {step !== 'who' ? <Button variant="quiet" className="mt-2 w-full" onClick={() => setStep(step === 'track' && !child ? 'health' : 'who')}>Назад</Button>
+      {step !== 'who' ? <Button variant="quiet" className="mt-2 w-full" onClick={() => setStep('who')}>Назад</Button>
         : !s.onboarded && others.length > 0 && <Button variant="quiet" className="mt-2 w-full" onClick={() => void cancel()}>Отмена</Button>}
       {step === 'who' && <p className="mt-6 flex gap-2.5 px-1 text-sm text-soft"><HardDrive size={19} className="shrink-0" aria-hidden />Всё хранится только в этом телефоне. Пароль и почта не нужны.</p>}
       {step === 'who' && !s.onboarded && !others.length && <MoveIn />}

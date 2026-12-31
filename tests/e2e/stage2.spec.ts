@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { onboard, open, tab } from './helpers';
+import { onboard, open } from './helpers';
 
 const adult = async (page: Page, plan = false) => {
   await onboard(page, false, { birth: '1990-05-10' });
@@ -15,7 +15,7 @@ const type = async (page: Page, code: string) => { for (const d of code) await p
 
 test('a visit is planned, seen on «Сегодня», finished, deleted and returned', async ({ page }) => {
   await adult(page);
-  await tab(page, 'Здоровье');
+  await open(page, '/health');
   await page.getByRole('button', { name: 'Медкарта' }).click();
   await page.getByRole('button', { name: /^Визиты/ }).click();
   await page.getByLabel('К кому или куда').fill('Кардиолог');
@@ -102,8 +102,9 @@ test('simple view shows one intake with two buttons and can be left', async ({ p
   await page.clock.setFixedTime(new Date(`${inDays(1)}T06:05:00+01:00`));
   await adult(page, true);
   await page.clock.setFixedTime(new Date(`${inDays(1)}T09:05:00+01:00`));
-  await tab(page, 'Ещё');
-  await page.getByText('Простой вид', { exact: true }).click();
+  await page.evaluate(() => new Promise<void>((done) => { const o = indexedDB.open('care-diary'); o.onsuccess = () => { const t = o.result.transaction('settings', 'readwrite'), all = t.objectStore('settings'), g = all.get('main'); g.onsuccess = () => all.put({ ...g.result, simple: true }); t.oncomplete = () => { o.result.close(); done(); }; }; }));
+  await page.reload();
+  await open(page, '/today');
   await expect(page.getByRole('navigation')).toHaveCount(0);
   const task = page.getByTestId('task');
   await expect(task).toHaveCount(1);
@@ -121,8 +122,9 @@ test('an own habit is made, marked and counted', async ({ page }) => {
   await page.getByLabel('Название').fill('Растяжка');
   await page.getByRole('button', { name: 'Сохранить' }).click();
   await expect(page.getByRole('heading', { name: 'Свои показатели' })).toBeVisible();
-  await open(page, '/today');
-  await page.getByRole('button', { name: 'Записать: Растяжка' }).click();
+  await open(page, '/health');
+  await page.getByRole('main').getByRole('button', { name: /^Растяжка/ }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Записать', exact: true }).first().click();
   await page.getByRole('dialog').getByRole('button', { name: /^Да/ }).click();
   await open(page, '/health');
   await page.getByRole('main').getByRole('button', { name: /^Растяжка/ }).click();
@@ -143,7 +145,7 @@ test('pressure is refused when the numbers are swapped', async ({ page }) => {
 
 test('growth curves are drawn after one answer, the child has no breathing and no cycle', async ({ page }) => {
   await onboard(page, false, { name: 'Малыш', birth: inDays(-200) });
-  await tab(page, 'Здоровье');
+  await open(page, '/health');
   await expect(page.getByRole('button', { name: 'Дыхание' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Графики роста' }).click();
   await page.getByRole('button', { name: 'Девочка' }).click();

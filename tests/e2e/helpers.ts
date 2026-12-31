@@ -11,23 +11,15 @@ export const testRegimen = () => {
 export const pngFile = { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from(PIXEL.split(',')[1]!, 'base64') };
 export const jsonFile = (data: unknown, name = 'file.json') => ({ name, mimeType: 'application/json', buffer: Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)) });
 
-export interface Who { name?: string; birth?: string; health?: string[]; old?: boolean }
+export interface Who { name?: string; birth?: string; health?: string[] }
 /** Most tests use a child, because every entry of a child's schedule needs a doctor. */
-export async function fillProfile(page: Page, { name = 'Тест', birth = '2020-01-15', health = [], old = false }: Who = {}): Promise<void> {
+export async function fillProfile(page: Page, { name = 'Тест', birth = '2020-01-15', health = [] }: Who = {}): Promise<void> {
   await page.getByLabel('Имя').fill(name);
   await page.getByLabel('Дата рождения').fill(birth);
-  await page.evaluate(() => localStorage.setItem('cd:guide-seen', 'true'));
   await page.getByRole('button', { name: 'Дальше' }).click();
-  if (Number(birth.slice(0, 4)) >= 2005) return keep(page, old);
+  if (Number(birth.slice(0, 4)) >= 2005) return;
   await page.getByRole('button', { name: 'Женский' }).click();
   for (const h of health.length ? health : ['Ничего из этого']) await page.getByRole('button', { name: h }).click();
-  await page.getByRole('button', { name: 'Дальше' }).click();
-  await keep(page, old);
-}
-/** The last question of a new profile: what to keep. A diary from an earlier version is not asked. */
-async function keep(page: Page, old: boolean): Promise<void> {
-  if (old) return;
-  await expect(page.getByRole('heading', { name: 'Что хотите вести?' })).toBeVisible();
   await page.getByRole('button', { name: 'Дальше' }).click();
 }
 export async function loadFile(page: Page, data: unknown): Promise<void> {

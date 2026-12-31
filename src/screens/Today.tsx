@@ -1,25 +1,22 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowUpRight, Bell, CalendarClock, Check, ChevronDown, ChevronRight, CircleAlert, Globe, HeartPulse, ListChecks, Moon, MoonStar, Pill, Sun, X } from 'lucide-react';
+import { Bell, CalendarClock, Check, ChevronDown, ChevronRight, CircleAlert, Globe, HeartPulse, ListChecks, Moon, Pill, Sun, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { db, patchSettings } from '../lib/db';
 import { countOf, fmtDay, fmtTime, fmtWeekday, toDateKey, toTimeKey } from '../lib/format';
 import { PERIOD_LABEL } from '../lib/labels';
-import { ageInMonths, isChild, needsDoctor } from '../lib/person';
+import { isChild, needsDoctor } from '../lib/person';
 import { go } from '../lib/router';
 import { groupMarks, groupTasks, totals, type Task, type TaskGroup } from '../lib/schedule';
-import { shareText } from '../lib/share';
-import { shiftSummary } from '../lib/summary';
-import { chosen, fmtMinutes, forgotten, saveRecord, sleepMinutes, stopSleep, tracker } from '../lib/trackers';
-import type { Settings, TrackerKind, TrackRecord } from '../lib/types';
+import { fmtMinutes, forgotten, sleepMinutes, stopSleep } from '../lib/trackers';
+import type { Settings, TrackRecord } from '../lib/types';
 import { deviceZone, shiftTimes, zoneChange, zoneName } from '../lib/zone';
 import { openEntry } from '../ui/entry-store';
-import { prnLast, trackerIcon, usePrn, useTakePrn, whenText } from '../ui/EntryHost';
+import { prnLast, usePrn, useTakePrn } from '../ui/EntryHost';
 import { she } from '../ui/entry-kit';
-import { DEFAULT_VOLUMES } from '../ui/EntryForms';
 import { useFeedback } from '../ui/feedback';
 import { Hint } from '../ui/Hint';
-import { useDay, useNow, useProducts, useRegimen, useStock, useSummaries, type Regimen, type Summaries } from '../ui/hooks';
-import { Button, cx, IconButton, Lift, Sheet } from '../ui/kit';
+import { useDay, useNow, useProducts, useRegimen, useStock, type Regimen } from '../ui/hooks';
+import { Button, cx, IconButton, Lift } from '../ui/kit';
 import { useAttention } from '../ui/attention';
 import { ProductThumbs } from '../ui/photos';
 import { Ribbon, ribbonMarks } from '../ui/Ribbon';
@@ -45,7 +42,6 @@ export function Today() {
   const focus = groups.find((g) => marks[g.key] === 'now') ?? groups.find((g) => marks[g.key] === 'next');
   const hero = focus?.tasks.find((x) => x.state === 'pending');
   const used = reg.instructions.some((i) => i.status === 'confirmed' || i.status === 'paused');
-  const baby = s.personBirthDate !== undefined && ageInMonths(s.personBirthDate, today) < 48;
 
   return (
     <>
@@ -54,7 +50,6 @@ export function Today() {
         <div className="-mr-3 flex items-center justify-between gap-2">
           <h1 tabIndex={-1} className="min-w-0"><span className="sr-only">Сегодня: </span>
             <button type="button" onClick={() => go('/profiles')} aria-label={`Профиль: ${s.personName ?? 'без имени'}`} className="press flex min-h-12 max-w-full items-center gap-2 text-left text-2xl leading-tight font-bold"><span className="min-w-0 text-balance break-words">{hello(s, today, now)}</span><ChevronDown size={22} strokeWidth={1.8} className="shrink-0 text-soft" aria-hidden /></button></h1>
-          {(now.getHours() >= 22 || now.getHours() < 6) && <IconButton icon={MoonStar} label="Ночной экран" className="ml-auto text-ink!" onClick={() => go('/night')} />}
           <IconButton icon={Bell} label="Напоминания" className="text-ink!" onClick={() => go('/reminders')} />
         </div>
         {(t.total > 0 || list.some((r) => r.kind === 'sleep')) && <Ribbon marks={ribbonMarks(tasks, now)} sleep={list.filter((r) => r.kind === 'sleep')} now={now} done={t.done} total={t.total} />}
@@ -70,9 +65,7 @@ export function Today() {
       {t.total > 0 && <Hint id="ribbon">Наверху лента дня. Каждый кружок это время приёма, зелёный значит «сделано».</Hint>}
       {groups.map((g) => <Group key={g.key} g={g} hero={hero} mark={marks[g.key]} now={now} />)}
       <PrnRows today={today} />
-      <Trackers s={s} today={today} />
-      {baby && <Handover name={s.personName ?? 'Ребёнок'} today={today} tasks={tasks} records={list} />}
-      <Attention reg={reg} tasks={tasks} />
+      <Attention reg={reg} />
       <p className="mt-9 flex gap-2.5 text-sm text-soft"><HeartPulse size={19} className="shrink-0" aria-hidden /><span>Дневник не заменяет врача. Если стало хуже, обратитесь к врачу или звоните <a href="tel:112" className="inline-flex min-h-6 items-center font-semibold underline underline-offset-4">112</a>.</span></p>
     </>
   );
@@ -162,52 +155,8 @@ function PrnRows({ today }: { today: string }) {
   );
 }
 
-function Trackers({ s, today }: { s: Settings; today: string }) {
-  const kinds = chosen(s);
-  const sums = useSummaries(kinds, today);
-  if (!sums) return null;
-  return (
-    <section className="mt-5"><Title side={<button type="button" onClick={() => go('/health/add')} className="press -mr-2 min-h-12 rounded-full px-2 font-semibold text-green">{kinds.length ? 'Выбрать' : 'Добавить'}</button>}>Показатели</Title>
-      {kinds.length ? <ul className="divide-y divide-line">{kinds.map((k) => <TrackerRow key={k} k={k} s={s} sums={sums} today={today} />)}</ul> : <p className="pb-2 text-soft">Здесь появится то, что вы захотите вести: сон, вода, температура и другое.</p>}
-    </section>
-  );
-}
-function TrackerRow({ k, s, sums, today }: { k: TrackerKind; s: Settings; sums: Summaries; today: string }) {
-  const { toast, fail } = useFeedback();
-  const x = sums[k], Icon = trackerIcon(k);
-  const volume = (s.waterVolumes ?? DEFAULT_VOLUMES)[1] ?? s.waterVolumes?.[0] ?? 200;
-  const events = k === 'feeding' || k === 'diaper' || k === 'food' || k === 'body';
-  const add = async () => { try { const r = await saveRecord({ kind: 'water', at: new Date().toISOString(), value: volume }); navigator.vibrate?.(12); toast(`Записано: ${volume} мл`, { action: { label: 'Отменить', run: () => void db.records.delete(r.id).catch(fail) } }); } catch (e) { fail(e); } };
-  const sub = x?.open ? (k === 'sleep' ? `с ${fmtTime(x.open.at)}` : 'идёт сейчас') : events && x?.last ? `${x.today ? `в ${fmtTime(x.last.at)}` : whenText(x.when, today)}, ${x.last.text}` : k === 'water' && s.waterGoal && x?.today ? `из ${s.waterGoal} мл, ваша цель` : x?.value && !x.today ? whenText(x.when, today) : '';
-  return (
-    <li className="flex items-center gap-3">
-      <button type="button" onClick={() => go(`/health/${k}`)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3.5 text-left">
-        <Icon size={23} strokeWidth={1.7} className="shrink-0 text-soft" aria-hidden />
-        <span className="min-w-0 flex-1"><span className="block font-medium">{tracker(k).title}</span>{sub && <span className="block text-sm text-soft">{sub}</span>}</span>
-        {!events && x?.value && <span className="nums shrink-0 text-right font-semibold">{x.value}</span>}
-      </button>
-      {k === 'water' ? <button type="button" aria-label={`Добавить ${volume} мл воды`} onClick={() => void add()} className="press min-h-12 shrink-0 rounded-full border-[1.5px] border-green px-4 font-bold text-green">+ {volume} мл</button>
-        : <button type="button" aria-label={`Записать: ${tracker(k).title}`} onClick={() => openEntry(k)} className="press min-h-12 shrink-0 rounded-full border-[1.5px] border-green px-4 font-bold text-green">Записать</button>}
-    </li>
-  );
-}
-
-function Handover({ name, today, tasks, records }: { name: string; today: string; tasks: Task[]; records: TrackRecord[] }) {
-  const { toast, fail } = useFeedback();
-  const [text, setText] = useState<string | null>(null);
-  const send = async () => { if (text === null) return; try { const r = await shareText(text, 'Передать смену'); if (r === 'copied') toast('Текст скопирован. Вставьте его в сообщение.'); if (r !== 'cancelled') setText(null); } catch (e) { fail(e); } };
-  return <>
-    <Button variant="outline" className="mt-5 w-full" icon={ArrowUpRight} onClick={() => setText(shiftSummary(name, today, tasks, records, new Date()))}>Передать смену</Button>
-    <Sheet open={text !== null} onClose={() => setText(null)} title="Передать смену">
-      <p className="mb-3 text-soft">Вот что увидит второй взрослый. Кому отправить, вы выберете сами. Лишнее можно убрать.</p>
-      <textarea aria-label="Текст для второго взрослого" className="field min-h-56 leading-relaxed" value={text ?? ''} onChange={(e) => setText(e.target.value)} />
-      <Button className="mt-4 w-full" icon={ArrowUpRight} disabled={!text?.trim()} onClick={() => void send()}>Отправить</Button>
-    </Sheet>
-  </>;
-}
-
-function Attention({ reg, tasks }: { reg: Regimen; tasks: Task[] }) {
-  const a = useAttention(reg, tasks);
+function Attention({ reg }: { reg: Regimen }) {
+  const a = useAttention(reg);
   if (!a) return null;
   const Icon = a.icon ?? CircleAlert;
   return (

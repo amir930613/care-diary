@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowRight, Check, ChevronDown, Clock3, FlaskConical, PencilLine, SkipForward, Undo2 } from 'lucide-react';
+import { AlarmClock, ArrowRight, Check, ChevronDown, Clock3, Play, PencilLine, SkipForward, Undo2 } from 'lucide-react';
 import { AnimatePresence, motion, useMotionValue, useTransform } from 'motion/react';
 import { useRef, useState } from 'react';
 import { writeLog, type LogPatch } from '../lib/actions';
@@ -57,7 +57,7 @@ export function HeroTask({ task, now }: { task: Task; now: Date }) {
   const { mark } = useTaskActions();
   const [sheet, setSheet] = useState<SheetName>(null);
   const [pressed, setPressed] = useState(false);
-  const s = task.snapshot, late = isOverdue(task, now), prep = task.confirmed?.preparation;
+  const s = task.snapshot, late = isOverdue(task, now);
   const soon = !late && task.time <= addMinutes(toTimeKey(now), 30);
   const done = async () => { if (pressed) return; setPressed(true); try { await mark(task, 'done'); } finally { setPressed(false); } };
   return (
@@ -75,11 +75,11 @@ export function HeroTask({ task, now }: { task: Task; now: Date }) {
       <button type="button" aria-label={`Отметить выполненным: ${s.title}, ${task.time}`} disabled={pressed} onClick={() => void done()} className="press mt-4 flex h-15 w-full items-center justify-center gap-2.5 rounded-full bg-green text-[19px] font-bold text-on-green">
         <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path key={String(pressed)} d="M4.5 12.5l5 5L19.5 7" pathLength={1} className={pressed ? 'draw' : undefined} /></svg>Готово
       </button>
+      <Button variant="outline" className="mt-2.5 w-full" icon={Play} onClick={() => go(`/how/${task.instructionId}`)}>Как принимать</Button>
       <div className="mt-1.5 grid grid-cols-2">
         <button type="button" onClick={() => setSheet('move')} className="press flex min-h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold text-green"><AlarmClock size={19} strokeWidth={1.8} aria-hidden />Перенести</button>
         <button type="button" onClick={() => setSheet('skip')} className="press flex min-h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold text-green"><SkipForward size={19} strokeWidth={1.8} aria-hidden />Пропустить</button>
       </div>
-      {prep && <Button small variant="secondary" className="mt-1.5 w-full" icon={FlaskConical} onClick={() => go(`/prep/${task.instructionId}`)}>Как приготовить</Button>}
       <TaskSheets task={task} name={sheet} onClose={() => setSheet(null)} />
     </section>
   );
@@ -132,6 +132,7 @@ export function TaskCard({ task, now, calm }: { task: Task; now: Date; /** Not d
                 )}
                 {(late || task.state === 'unmarked') && active && <p className="text-sm text-clay">{MISSED}</p>}
                 <div className="grid grid-cols-2 gap-2">
+                  <Button small variant="secondary" className="col-span-2" icon={Play} onClick={() => go(`/how/${task.instructionId}`)}>Как принимать</Button>
                   {active && calm && <Button small className="col-span-2" icon={Check} aria-label={`Отметить выполненным: ${s.title}, ${task.time}`} onClick={() => void mark(task, 'done')}>Готово</Button>}
                   {active && <Button small variant="outline" icon={Clock3} onClick={() => setSheet('edit')}>Другое время</Button>}
                   {active && <Button small variant="outline" icon={SkipForward} onClick={() => setSheet('skip')}>Пропустить</Button>}
@@ -140,8 +141,7 @@ export function TaskCard({ task, now, calm }: { task: Task; now: Date; /** Not d
                     <Button small variant="outline" icon={PencilLine} onClick={() => setSheet('edit')}>Изменить</Button>
                     <Button small variant="outline" icon={Undo2} onClick={() => void save(task, { status: 'pending' })}>Снять отметку</Button>
                   </>}
-                  {active && prep && task.state === 'pending' && <Button small variant="outline" icon={FlaskConical} onClick={() => go(`/prep/${task.instructionId}`)}>Подготовка</Button>}
-                  <Button small variant="outline" icon={ArrowRight} className={cx(!(task.state === 'pending' && !prep) && !(active && prep && task.state !== 'pending') && 'col-span-2')} onClick={() => go(`/instruction/${task.instructionId}`)}>Доза и время</Button>
+                  <Button small variant="outline" icon={ArrowRight} className={cx(task.state !== 'pending' && 'col-span-2')} onClick={() => go(`/instruction/${task.instructionId}`)}>Доза и время</Button>
                 </div>
               </div>
             </motion.div>

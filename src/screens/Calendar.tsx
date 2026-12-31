@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addMonths, endOfMonth, endOfWeek, startOfMonth, startOfWeek } from 'date-fns';
-import { CalendarDays, ChevronLeft, ChevronRight, NotebookPen } from 'lucide-react';
+import { CalendarDays, FileText, ChevronLeft, ChevronRight, NotebookPen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { db } from '../lib/db';
@@ -28,7 +28,7 @@ export function CalendarScreen() {
   const monthTasks = days ? [...days].filter(([k]) => fromDateKey(k).getMonth() === month.getMonth()).flatMap(([, t]) => t) : [];
   const t = totals(monthTasks);
   return (
-    <Page title="История по дням" fallback="/health">
+    <Page title="История приёмов" fallback="/settings">
       <Card className="px-3.5 pt-3 pb-5">
         <div className="mb-2 flex items-center justify-between">
           <IconButton icon={ChevronLeft} label="Предыдущий месяц" onClick={() => setMonth(addMonths(month, -1))} />
@@ -54,6 +54,7 @@ export function CalendarScreen() {
           <li className="flex items-center gap-2"><span className="grid size-6 place-items-center"><span className="size-1.5 rounded-full bg-sage" /></span>Записи о здоровье</li>
         </ul>
       </Card>
+      <Button className="mt-4 w-full" variant="outline" icon={FileText} onClick={() => go('/report')}>Отчёт врачу</Button>
       {t.total > 0 && <p className="mt-4 px-1 text-soft">За месяц выполнено {t.done} из {countOf(t.total, 'записи', 'записей', 'записей')}.</p>}
     </Page>
   );

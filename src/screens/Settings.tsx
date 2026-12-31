@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BellRing, CalendarPlus, CircleHelp, CirclePlay, DatabaseBackup, MessageCircleHeart, MoonStar, GraduationCap, ScanLine, ShieldPlus, Watch, ShieldQuestion, Download, FileHeart, FileInput, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { Archive, BellRing, CalendarDays, CalendarPlus, CircleHelp, DatabaseBackup, ShieldPlus, Watch, ShieldQuestion, Download, FileHeart, FolderOpen, FolderOutput, Info, LockKeyhole, PlusSquare, Share, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveFile } from '../lib/blobs';
 import { exportBackup, forgetLastExport, isEncrypted, parseJson, readBackup, restoreBackup, type BackupFile } from '../lib/backup';
@@ -28,7 +28,8 @@ export function SettingsScreen() {
   const { ask, fail } = useFeedback();
   const lock = useLockConfig();
   const [theme, setTheme] = useState<Theme>(() => prefs.get('theme', 'system'));
-  if (!s || last === undefined) return <div aria-busy="true" className="min-h-dvh" />;
+  const used = useLiveQuery(async () => ({ records: await db.records.filter((r) => r.kind !== 'prn').count() + await db.cards.count() + await db.journal.count() > 0, emergency: Boolean(s?.emergency) }), [s?.emergency]);
+  if (!s || last === undefined || !used) return <div aria-busy="true" className="min-h-dvh" />;
   const wipe = async () => {
     if (!(await ask({ title: 'Удалить все данные?', text: 'Все профили, их схемы, фотографии, история и дневники исчезнут с устройства. Без резервной копии вернуть их нельзя.', confirm: 'Удалить всё', danger: true }))) return;
     try { await wipeEverything(); window.location.hash = '/today'; window.location.reload(); } catch (e) { fail(e); }
@@ -39,31 +40,28 @@ export function SettingsScreen() {
       <TabHeader title="Ещё" />
       <ProfileRow s={s} />
       <List className="mt-3">
-        <Row icon={CirclePlay} title="Как пользоваться" sub="Один день с дневником, меньше минуты" to="/guide" />
-        <Row icon={GraduationCap} title="Короткие уроки" sub="Шесть уроков по 13 секунд" to="/lessons" />
-        <Row icon={CircleHelp} title="Помощь" sub="Ответы на вопросы, без интернета" to="/help" />
-        <Row icon={MessageCircleHeart} title="Отзыв о дневнике" to="/request?topic=app" />
+        <Row icon={FileHeart} title="Схема от врача" sub="Загрузить фото, файл или текст" to="/doctor" />
+        <Row icon={BellRing} title="Время и напоминания" sub={`Утро ${s.periodTimes.morning}, обед ${s.periodTimes.afternoon}, вечер ${s.periodTimes.evening}`} to="/reminders" />
+        <Row icon={CalendarDays} title="История приёмов" sub="По дням, с отчётом для врача" to="/calendar" />
       </List>
       <List className="mt-3">
-        <Row icon={BellRing} title="Время и напоминания" sub={`Утро ${s.periodTimes.morning}, обед ${s.periodTimes.afternoon}, вечер ${s.periodTimes.evening}`} to="/reminders" />
-        {androidApp && <Row icon={Watch} title="Виджет, шаги и часы" sub="Следующий приём на главном экране телефона" to="/phone" />}
-        {!__NATIVE__ && <Row icon={Smartphone} title="Установить на телефон" sub={isStandalone() ? 'Уже установлено' : 'Чтобы открывать как обычное приложение'} to="/install" />}
         <Row icon={DatabaseBackup} title="Сохранить копию" sub={age === null ? <span className="text-clay">Копии ещё нет</span> : age === 0 ? 'Последняя: сегодня' : <span className={age > 14 ? 'text-clay' : ''}>Последняя: {countOf(age, 'день', 'дня', 'дней')} назад</span>} to="/backup" />
+        {!__NATIVE__ && <Row icon={Smartphone} title="Установить на телефон" sub={isStandalone() ? 'Уже установлено' : 'Чтобы открывать как обычное приложение'} to="/install" />}
+        {androidApp && <Row icon={Watch} title="Виджет, шаги и часы" sub="Следующий приём на главном экране телефона" to="/phone" />}
+        <Row icon={CircleHelp} title="Помощь" sub="Ответы на вопросы, без интернета" to="/help" />
       </List>
-      <Section title="Безопасность"><List>
-        <Row icon={ShieldPlus} title="Экстренная карточка" sub="Аллергии, лекарства и кому звонить" to="/emergency" />
-        <Row icon={LockKeyhole} title="Замок" sub={lock ? 'Включён' : 'Код, чтобы открыть дневник'} to="/lock" />
-        <Row icon={FileHeart} title="Схема от врача" sub="Фото, файл или текст" to="/doctor" />
-        <Row icon={ScanLine} title="Принять схему" sub="Код с другого телефона" to="/accept" />
-      </List></Section>
-      <Section title="Оформление"><Segmented label="Тема" value={theme} onChange={(t) => { setTheme(t); prefs.set('theme', t); applyTheme(t); }} options={[{ value: 'system', label: 'Как в системе' }, { value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Тёмная' }]} />
-        <List className="mt-3"><Switch label="Простой вид" sub="Один приём на экране и две большие кнопки. Для бабушки или няни" checked={Boolean(s.simple)} onChange={(simple) => void patchSettings({ simple }).then(() => { if (simple) go('/today'); }).catch(fail)} />
-          <Row icon={MoonStar} title="Ночной экран" sub="Тёплый, тусклый и без звука" to="/night" /></List></Section>
-      <Section title="Прочее"><List>
+      {/* What was removed from the menu stays within reach of whoever already uses it. */}
+      {(used.records || used.emergency || lock || s.simple) && <List className="mt-3">
+        {used.records && <Row icon={Archive} title="Прежние записи" sub="Сон, температура, дневник и медкарта" to="/health" />}
+        {used.emergency && <Row icon={ShieldPlus} title="Экстренная карточка" to="/emergency" />}
+        {lock && <Row icon={LockKeyhole} title="Замок" sub="Включён" to="/lock" />}
+        {s.simple && <Switch label="Простой вид" sub="Один приём на экране и две большие кнопки" checked onChange={(simple) => void patchSettings({ simple }).catch(fail)} />}
+      </List>}
+      <Section title="Оформление"><Segmented label="Тема" value={theme} onChange={(t) => { setTheme(t); prefs.set('theme', t); applyTheme(t); }} options={[{ value: 'system', label: 'Как в системе' }, { value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Тёмная' }]} /></Section>
+      <List className="mt-6">
         <Row icon={Info} title="О приложении" to="/about" />
-        <Row icon={FileInput} title="Личные записи из файла" sub="Необязательно. Средства уже в приложении" to="/import" />
         <Row icon={Trash2} danger title="Удалить все данные" onClick={() => void wipe()} />
-      </List></Section>
+      </List>
     </>
   );
 }

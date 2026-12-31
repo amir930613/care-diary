@@ -9,15 +9,15 @@ test.beforeEach(async ({ page }) => { await page.addInitScript(() => { Object.de
 
 test('all tabs and secondary screens open without overflow', async ({ page }) => {
   await onboard(page);
-  for (const [t, h] of [['Средства', 'Средства'], ['Здоровье', 'Здоровье'], ['Ещё', 'Ещё'], ['Сегодня', 'Сегодня']] as const) { await tab(page, t); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
-  for (const p of ['inventory', 'shopping', 'catalog', 'calendar', 'help', 'help/missed', 'ask', 'request?topic=app', 'check', 'health/add', 'health/temp', 'health/sleep', 'health/nope', 'record/nope', 'danger', 'prep', 'sources', 'stats', 'report', 'journal/charts', 'journal/new', 'reminders', 'backup', 'install', 'about', 'import', 'body', 'plan', 'profiles', 'profile', 'verify/i4', 'add/optik', 'journal', 'instruction/i2', 'nope']) {
+  for (const [t, h] of [['Средства', 'Средства'], ['Ещё', 'Ещё'], ['Сегодня', 'Сегодня']] as const) { await tab(page, t); await expect(page.getByRole('heading', { level: 1, name: h })).toBeVisible(); }
+  for (const p of ['inventory', 'shopping', 'catalog', 'calendar', 'help', 'help/missed', 'ask', 'request?topic=app', 'check', 'health/add', 'health/temp', 'health/sleep', 'health/nope', 'record/nope', 'danger', 'prep', 'sources', 'stats', 'report', 'journal/charts', 'journal/new', 'reminders', 'backup', 'install', 'about', 'import', 'body', 'plan', 'profiles', 'profile', 'verify/i4', 'add/optik', 'journal', 'instruction/i2', 'health', 'nope']) {
     await open(page, `/${p}`);
     await expect(page.getByRole('heading').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), p).toBeLessThanOrEqual(0);
   }
   await open(page, '/catalog');
   await expect(page.locator('[data-testid=catalogue] button')).toHaveCount(14);
-  for (let i = 0; i < 14; i++) { await open(page, '/catalog'); await page.getByTestId('catalogue').getByRole('button').nth(i).click(); await expect(page.getByText('Мой отзыв', { exact: true })).toBeVisible(); }
+  for (let i = 0; i < 14; i++) { await open(page, '/catalog'); await page.getByTestId('catalogue').getByRole('button').nth(i).click(); await expect(page.getByRole('button', { name: 'Как принимать' })).toBeVisible(); }
 });
 
 test('journal entry is saved automatically, charted, edited and deleted', async ({ page }) => {

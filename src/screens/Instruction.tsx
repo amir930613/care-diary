@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Ban, BellRing, CirclePause, FlaskConical, ListChecks, PencilLine, Play, Plus, ScrollText, Trash2 } from 'lucide-react';
+import { Ban, BellRing, CirclePause, ListChecks, PencilLine, Play, Plus, ScrollText, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { setInstructionStatus } from '../lib/actions';
 import { db } from '../lib/db';
@@ -67,7 +67,7 @@ export function InstructionScreen({ id }: { id: string }) {
             {ins.status !== 'cancelled' && <Button className="mt-5 w-full" icon={PencilLine} onClick={() => go(`/edit/${id}`)}>Изменить дозу или время</Button>}
           </Card>
           <div className="mt-3 grid gap-2">
-            {c.preparation && ins.status === 'confirmed' && <Button variant="secondary" icon={FlaskConical} onClick={() => go(`/prep/${id}`)}>Как приготовить</Button>}
+            {ins.status !== 'cancelled' && <Button variant="outline" icon={Play} onClick={() => go(`/how/${id}`)}>Как принимать</Button>}
             {ins.status === 'confirmed'
               ? <Button variant="secondary" icon={CirclePause} onClick={() => void change('paused', 'Поставить на паузу?', 'Из списка на сегодня средство пропадёт. История сохранится, вернуть можно в любой момент.')}>Приостановить</Button>
               : <Button variant="secondary" icon={Play} onClick={() => void change('confirmed', 'Продолжить приём?', 'Убедитесь, что указания не изменились.')}>Возобновить</Button>}

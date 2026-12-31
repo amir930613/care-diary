@@ -13,3 +13,4 @@ private/
 *-backup-*.json
 .env*
 .wrangler/
+*.tsbuildinfo

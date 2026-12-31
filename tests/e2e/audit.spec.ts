@@ -3,7 +3,7 @@ import { onboard, open } from './helpers';
 
 test.setTimeout(60_000);
 test.beforeEach(({ page }) => { page.on('pageerror', (e) => { throw e; }); });
-const ROUTES = ['medcard', 'cards/visit', 'cards/vaccine/new', 'cards/lab/new', 'card/c1', 'card/c1/edit', 'emergency', 'emergency/edit', 'lock', 'year', 'week', 'matches', 'compare', 'breathe', 'breathe?night', 'night', 'lessons', 'lesson/plan', 'lesson/baby', 'share', 'accept', 'health/own', 'health/own/new', 'health/own-walk', 'health/bp', 'health/steps', 'health/pulse', 'help/phone', 'health/cycle', 'today', 'health', 'health/add', 'health/temp', 'health/water', 'health/sleep', 'calendar', 'journal', 'journal/new', 'report', 'ask', 'search', 'stats', 'body', 'products', 'catalog', 'inventory', 'shopping', 'product/shield', 'product/shield/edit', 'product/nigari', 'instruction/ANY', 'edit/ANY', 'plan', 'doctor', 'help/sheet', 'prep', 'profiles', 'profile', 'settings', 'reminders', 'check', 'backup', 'install', 'about', 'help', 'help/missed', 'request', 'request?topic=app', 'danger'];
+const ROUTES = ['medcard', 'cards/visit', 'cards/vaccine/new', 'cards/lab/new', 'card/c1', 'card/c1/edit', 'emergency', 'emergency/edit', 'lock', 'year', 'week', 'matches', 'compare', 'breathe', 'breathe?night', 'night', 'lessons', 'lesson/plan', 'lesson/baby', 'share', 'accept', 'health/own', 'health/own/new', 'health/own-walk', 'health/bp', 'health/steps', 'health/pulse', 'help/how', 'how/product/optik', 'how/product/doula', 'how/product/shield', 'how/product/hajamat', 'how/nope', 'help/phone', 'health/cycle', 'today', 'health', 'health/add', 'health/temp', 'health/water', 'health/sleep', 'calendar', 'journal', 'journal/new', 'report', 'ask', 'search', 'stats', 'body', 'products', 'catalog', 'inventory', 'shopping', 'product/shield', 'product/shield/edit', 'product/nigari', 'instruction/ANY', 'edit/ANY', 'plan', 'doctor', 'help/sheet', 'prep', 'profiles', 'profile', 'settings', 'reminders', 'check', 'backup', 'install', 'about', 'help', 'help/missed', 'request', 'request?topic=app', 'danger'];
 
 /** Measures what a person would trip over: overflow, small text, small targets, nameless buttons, weak contrast. */
 const measure = (page: Page) => page.evaluate(() => {
@@ -77,13 +77,11 @@ test('sheets are readable and easy to hit in both themes', async ({ page }) => {
   const bad: Record<string, string[]> = {};
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
-    for (const k of ['Самочувствие', 'Сон', 'Вода', 'Температура', 'Приём по необходимости', 'Симптом']) {
-      await open(page, '/health');
-      await page.getByRole('navigation').getByRole('button', { name: 'Записать', exact: true }).click();
-      const row = page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${k}`) });
-      await page.waitForTimeout(450);
-      if (k === 'Самочувствие') { const l = await measure(page); if (l.length) bad[`${colorScheme} plus`] = l; }
-      if (await row.count()) { await row.click(); await page.waitForTimeout(450); const l = await measure(page); if (l.length) bad[`${colorScheme} ${k}`] = l; }
+    for (const k of ['feel', 'sleep', 'water', 'temp', 'prn', 'symptom']) {
+      await open(page, k === 'prn' ? '/products' : `/health/${k}`);
+      const row = k === 'prn' ? page.getByRole('button', { name: /^Лекарство по необходимости/ }) : page.getByRole('main').getByRole('button', { name: 'Записать', exact: true }).first();
+      await expect(row).toBeVisible();
+      { await row.click(); await page.waitForTimeout(450); const l = await measure(page); if (l.length) bad[`${colorScheme} ${k}`] = l; }
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }

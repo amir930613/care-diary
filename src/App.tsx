@@ -1,5 +1,5 @@
-import { HeartPulse, Leaf, Menu, Plus, SunMedium, TriangleAlert } from 'lucide-react';
-import { Component, Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Leaf, Menu, SunMedium, TriangleAlert } from 'lucide-react';
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { CATALOG_VERSION, ensureCatalogue } from './lib/builtin';
 import { isDateKey } from './lib/format';
 import { go, match, query, useRoute } from './lib/router';
@@ -52,18 +52,18 @@ const YearScreen = part(insights, 'YearScreen'), WeekScreen = part(insights, 'We
 const OwnList = part(own, 'OwnList'), OwnEdit = part(own, 'OwnEdit'), EmergencyScreen = part(sos, 'EmergencyScreen'), EmergencyEdit = part(sos, 'EmergencyEdit');
 const ShareScreen = part(handoff, 'ShareScreen'), AcceptScreen = part(handoff, 'AcceptScreen'), LessonList = part(lessons, 'LessonList'), LessonScreen = part(lessons, 'LessonScreen');
 const PhoneScreen = part(() => import('./screens/Phone'), 'PhoneScreen');
+const howTo = () => import('./screens/How'), HowScreen = part(howTo, 'HowScreen'), HowProduct = part(howTo, 'HowProduct');
 const Growth = part(() => import('./screens/Growth'), 'Growth'), CompareScreen = part(() => import('./screens/Compare'), 'CompareScreen'), LockSettings = part(() => import('./screens/LockSettings'), 'LockSettings');
 const Breathe = part(() => import('./screens/Breathe'), 'Breathe'), Night = part(() => import('./screens/Night'), 'Night');
 const JournalCharts = lazy(() => journal().then((m) => ({ default: m.JournalCharts })));
 
 const TABS = [
   { path: '/today', label: 'Сегодня', icon: SunMedium, owns: ['today', 'profiles'] },
-  { path: '/health', label: 'Здоровье', icon: HeartPulse, owns: ['health', 'record', 'search', 'calendar', 'day', 'stats', 'report', 'journal', 'body', 'ask', 'medcard', 'child', 'cards', 'card', 'growth', 'year', 'week', 'matches', 'compare', 'breathe'] },
   { path: '/products', label: 'Средства', icon: Leaf, owns: ['products', 'catalog', 'product', 'instruction', 'inventory', 'shopping', 'prep', 'sources', 'share'] },
-  { path: '/settings', label: 'Ещё', icon: Menu, owns: ['settings', 'reminders', 'check', 'import', 'backup', 'install', 'about', 'help', 'request', 'emergency', 'lock', 'phone', 'accept', 'lesson', 'lessons'] },
+  { path: '/settings', label: 'Ещё', icon: Menu, owns: ['settings', 'reminders', 'check', 'import', 'backup', 'install', 'about', 'help', 'request', 'emergency', 'lock', 'phone', 'accept', 'lesson', 'lessons', 'health', 'record', 'search', 'calendar', 'day', 'stats', 'report', 'journal', 'body', 'ask', 'medcard', 'child', 'cards', 'card', 'growth', 'year', 'week', 'matches', 'compare', 'breathe'] },
 ];
 /** Forms take the whole screen, so the only way on is their own button. */
-const FOCUS = ['plan', 'doctor', 'mix', 'add', 'edit', 'verify', 'profile', 'night', 'share', 'accept', 'lesson', 'breathe'];
+const FOCUS = ['how', 'plan', 'doctor', 'mix', 'add', 'edit', 'verify', 'profile', 'night', 'share', 'accept', 'lesson', 'breathe'];
 const isForm = (path: string): boolean => FOCUS.includes(path.split(/[/?]/)[1] ?? '') || /^\/(cards\/\w+\/new|card\/[^/]+\/edit|emergency\/edit|health\/own\/.+|prep\/.+)/.test(path);
 
 type Params = Record<string, string>;
@@ -72,6 +72,7 @@ const ROUTES: [string, (p: Params, path: string) => ReactNode][] = [
   ['/catalog', () => <Catalog />], ['/shopping', () => <Shopping />], ['/calendar', () => <CalendarScreen />], ['/journal', () => <Journal />], ['/settings', () => <SettingsScreen />],
   ['/product/:id', (p) => <ProductScreen id={p.id ?? ''} />], ['/product/:id/edit', (p) => <ProductEdit id={p.id ?? ''} />],
   ['/instruction/:id', (p) => <InstructionScreen id={p.id ?? ''} />], ['/verify/:id', (p) => <Verify id={p.id ?? ''} />], ['/sources', () => <Sources />],
+  ['/how/:id', (p) => <HowScreen key={p.id} id={p.id ?? ''} />], ['/how/product/:id', (p) => <HowProduct key={p.id} id={p.id ?? ''} />],
   ['/prep', () => <PrepList />], ['/prep/:id', (p) => <PrepScreen id={p.id ?? ''} />], ['/body', () => <BodyMap />], ['/inventory', () => <Inventory />],
   ['/day/:date', (p) => (isDateKey(p.date) ? <DayScreen date={p.date} /> : <NotFound />)], ['/stats', () => <Stats />], ['/report', () => <ReportScreen />],
   ['/journal/new', (_, path) => <JournalEdit date={query(path).get('date')} />], ['/journal/charts', () => <JournalCharts />], ['/journal/:id', (p) => <JournalEdit id={p.id ?? ''} />],
@@ -154,12 +155,7 @@ function Shell() {
         <div className="mx-auto grid max-w-[640px] gap-2 px-3 pb-2"><UpdateHost /><TimerHost /></div>
         {!isForm(path) && !simple && <nav aria-label="Основные разделы" className="border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
           <ul className="mx-auto flex max-w-[640px] items-start px-1">
-            {TABS.map((t, i) => (
-              <Fragment key={t.path}>
-                {i === 2 && <li className="-mt-[30px] px-0.5"><button type="button" aria-label="Записать" onClick={() => openEntry('plus')} className="press grid size-15 place-items-center rounded-full bg-plus text-on-plus shadow-up"><Plus size={26} strokeWidth={2.2} aria-hidden /></button></li>}
-                <Tab t={t} on={t.owns.includes(head)} onClick={() => { if (path === t.path) window.scrollTo({ top: 0, behavior: 'smooth' }); else go(t.path); }} />
-              </Fragment>
-            ))}
+            {TABS.map((t) => <Tab key={t.path} t={t} on={t.owns.includes(head)} onClick={() => { if (path === t.path) window.scrollTo({ top: 0, behavior: 'smooth' }); else go(t.path); }} />)}
           </ul>
         </nav>}
       </div>

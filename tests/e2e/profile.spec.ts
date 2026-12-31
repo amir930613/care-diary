@@ -164,8 +164,7 @@ test('everything of one time of day and the wellbeing take one tap each', async 
   await expect(page.getByRole('img', { name: 'Выполнено 2 из 2' })).toBeVisible();
   await page.getByRole('status').getByRole('button', { name: 'Отменить' }).click();
   await expect(page.getByRole('img', { name: 'Выполнено 0 из 2' })).toBeVisible();
-  await page.getByRole('navigation').getByRole('button', { name: 'Записать', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /^Самочувствие/ }).click();
+  await open(page, '/quick/feel');
   await page.getByRole('dialog').getByRole('button', { name: 'Хорошо' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Сохранить' }).click();
   await expect(page.getByText('Записано')).toBeVisible();
@@ -230,6 +229,6 @@ test('records from before profiles stay in place', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Для кого дневник?' })).toBeVisible();
   await expect(page.getByLabel('Имя')).toHaveValue('Тест');
-  await fillProfile(page, { old: true });
+  await fillProfile(page, {});
   await expect(page.getByTestId('task')).toHaveCount(1);
 });
