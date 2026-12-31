@@ -13,7 +13,14 @@
   --beige: #e6e8ea; --clay: #8a4b16; --clay-bg: #fbeee0; --red: #a8322a; --red-bg: #fbe7e4; --bar: #1c252d;
   --shadow: 0 1px 2px rgb(28 37 45 / 0.07), 0 6px 18px -10px rgb(28 37 45 / 0.16);
   --shadow-up: 0 12px 40px -8px rgb(12 18 24 / 0.32);
+  --edge: rgb(28 37 45 / 0.22); --plate: #ffffff; --plus: #1c252d; --on-plus: #ffffff; --bar-mute: #a9b4bc;
   color-scheme: light;
+}
+/* Day ribbon and motion. One place for the whole look: DESIGN.md explains the tokens. */
+:root {
+  --ribbon: #3a4752; --ribbon-light: #f3e3b3; --ribbon-sleep: #7f93a3; --ribbon-ink: #ffffff; --ribbon-soft: #c5ced5; --ribbon-late: #eab078; --on-fill: #1c252d;
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1); --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+  --sheet-radius: 12px; --toast: #1c252d; --on-toast: #ffffff; --lime: #9ad04f;
 }
 .dark {
   --bg: #11171c; --surface: #1c252d; --sunken: #27323b; --ink: #f0f2f3; --soft: #b0bac2; --faint: #98a4ad;
@@ -21,9 +28,11 @@
   --beige: #333e47; --clay: #eab078; --clay-bg: #3a2b1c; --red: #f0a096; --red-bg: #40231f; --bar: #1c252d;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -10px rgb(0 0 0 / 0.5);
   --shadow-up: 0 12px 40px -8px rgb(0 0 0 / 0.7);
+  --edge: rgb(214 226 236 / 0.26); --plate: #eceeef; --plus: #f0f2f3; --toast: #333f49; --on-plus: #1c252d; --bar-mute: #55616b;
   color-scheme: dark;
 }
 @theme inline {
+  --color-chart: var(--chart-strong); --color-toast: var(--toast); --color-on-toast: var(--on-toast); --color-lime: var(--lime); --color-edge: var(--edge); --color-plate: var(--plate); --color-plus: var(--plus); --color-on-plus: var(--on-plus); --radius-sheet: var(--sheet-radius);
   --font-sans: 'Montserrat', -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Lora', Georgia, serif;
   --color-bg: var(--bg); --color-surface: var(--surface); --color-sunken: var(--sunken); --color-ink: var(--ink);
@@ -68,22 +77,36 @@
 }
 /* Dark band across the top of every screen. It carries its own colours, so it looks the same in both themes. */
 @utility bar {
-  --ink: #ffffff; --soft: #c5ced5; --green: #9ad04f; --mist: rgb(255 255 255 / 0.14); --surface: rgb(255 255 255 / 0.1); --on-green: #1c252d; --shadow: none;
+  --ink: #ffffff; --soft: #c5ced5; --green: #9ad04f; --mist: rgb(255 255 255 / 0.14); --surface: rgb(255 255 255 / 0.1); --on-green: #1c252d; --edge: rgb(255 255 255 / 0.3); --shadow: none;
   background: var(--bar); color: var(--ink); box-shadow: 0 0 0 100vmax var(--bar); clip-path: inset(0 -100vmax);
 }
 /* The phone's status icons are white in the installed app, so they always lie on the dark band. */
 .native body::before { content: ''; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--bar); z-index: 60; }
+/* Every pressable thing answers within a tenth of a second. */
+@utility press { transition: transform 0.13s var(--ease-out-strong), background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease; &:active { transform: scale(0.97); } }
 @utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
 @utility nums { font-variant-numeric: tabular-nums; }
 @utility pt-safe { padding-top: max(14px, env(safe-area-inset-top)); }
-@utility sheet-in { animation: sheet 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
-@utility page-in { animation: page 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+@utility sheet-in { animation: sheet 0.34s var(--ease-sheet); }
+@utility page-in { animation: page 0.24s var(--ease-out-strong); }
 @utility tab-in { animation: fade 0.2s ease-out; }
 @keyframes fade { from { opacity: 0.2; } }
 @keyframes page { from { opacity: 0.35; translate: 22px 0; } }
-@keyframes sheet { from { translate: 0 60%; opacity: 0.4; } }
+@keyframes sheet { from { translate: 0 100%; } }
+/* The check draws itself, the new mark lands on the ribbon. */
+.draw { stroke-dasharray: 1; animation: draw 0.26s var(--ease-out-strong) both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.draw-slow { stroke-dasharray: 1; animation: draw 0.5s var(--ease-out-strong) both; }
+.land { transform-box: fill-box; transform-origin: center; animation: land 0.42s var(--ease-out-strong) both; }
+@keyframes land { from { transform: translateY(34px) scale(0.8); opacity: 0; } }
+.rise { animation: rise 0.28s var(--ease-out-strong) both; }
+@keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+.grow { transform-box: fill-box; transform-origin: bottom; animation: grow 0.45s var(--ease-out-strong) both; }
+@keyframes grow { from { transform: scaleY(0.02); } }
+/* Less motion means a soft change instead of movement. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  .sheet-in, .page-in, .tab-in, .rise, .land { animation: fade 0.2s ease-out !important; animation-duration: 0.2s !important; }
 }
 @media print {
   :root, .dark { --bg: #fff; --surface: #fff; --sunken: #f4f3ee; --ink: #111; --soft: #444; --faint: #555; --line: #ccc; --green: #41720f; --clay: #8a4b16; --shadow: none; color-scheme: light; }
@@ -95,6 +118,6 @@
 .dark .body-figure { --body-a: #3f4a54; --body-b: #323c45; --body-shade: #161c21; --body-line: #75818b; }
 .body-region:focus-visible path { stroke: var(--green); stroke-width: 3; }
 @media (hover: hover) { .body-region:hover path { stroke: var(--green); stroke-opacity: 0.7; } }
-:root { --chart-clay: #c0824f; --chart-none: #c5ccd1; }
-.dark { --chart-clay: #b8763f; --chart-none: #55616b; }
+:root { --chart-strong: #41720f; --chart-calm: #9aa7b1; --chart-clay: #c0824f; --chart-none: #c5ccd1; }
+.dark { --chart-strong: #9ad04f; --chart-calm: #66747f; --chart-clay: #b8763f; --chart-none: #55616b; }
 .recharts-surface:focus, .recharts-wrapper *:focus { outline: none; }

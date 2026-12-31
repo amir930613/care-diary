@@ -1,9 +1,12 @@
 package ru.dnevnikuhoda.app;
 
 import android.app.Activity;
+import android.app.NotificationManager;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
@@ -85,5 +88,16 @@ public class PhonePlugin extends Plugin {
         }
         getActivity().startActivity(intent);
         call.resolve();
+    }
+
+    /** Battery saving for this app and the "do not disturb" mode: both can hold a reminder back. */
+    @PluginMethod
+    public void obstacles(PluginCall call) {
+        PowerManager power = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        NotificationManager notes = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        int filter = notes.getCurrentInterruptionFilter();
+        call.resolve(new JSObject()
+            .put("battery", !power.isIgnoringBatteryOptimizations(getContext().getPackageName()))
+            .put("quiet", filter != NotificationManager.INTERRUPTION_FILTER_ALL && filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN));
     }
 }

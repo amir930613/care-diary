@@ -19,7 +19,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const show = useCallback<Feedback['toast']>((text, o) => {
     clearTimeout(timer.current);
     setToast({ id: Date.now(), text, ...o });
-    timer.current = setTimeout(() => setToast(null), o?.action || o?.error ? 6500 : 3200);
+    timer.current = setTimeout(() => setToast(null), o?.error ? 6500 : o?.action ? 5000 : 3200);
   }, []);
   const api = useMemo<Feedback>(() => ({
     toast: show,
@@ -33,13 +33,13 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx value={api}>
       {children}
-      <div aria-live="polite" role="status" className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(88px+env(safe-area-inset-bottom))] z-50 flex justify-center px-4">
+      <div aria-live="polite" role="status" className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-50 flex justify-center px-4">
         <AnimatePresence mode="wait">
           {toast && (
             <motion.div key={toast.id} initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 8, opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className={`pointer-events-auto flex max-w-[440px] items-center gap-3 rounded-2xl py-3 pr-3 pl-4 text-sm font-medium shadow-up ${toast.error ? 'bg-red text-surface' : 'bg-ink text-bg'}`}>
-              <span className="py-1 pr-1">{toast.text}</span>
-              {toast.action && <button type="button" className="min-h-9 shrink-0 rounded-xl bg-bg/15 px-3 font-semibold" onClick={() => { toast.action?.run(); setToast(null); }}>{toast.action.label}</button>}
+              className={`pointer-events-auto flex max-w-[440px] items-center gap-3 rounded-2xl py-1.5 pr-1.5 pl-4 text-sm font-medium shadow-up ${toast.error ? 'bg-red text-surface' : 'bg-toast text-on-toast'}`}>
+              <span className="py-2.5 pr-2">{toast.text}</span>
+              {toast.action && <button type="button" className="min-h-12 shrink-0 rounded-xl px-3 font-semibold text-lime" onClick={() => { toast.action?.run(); setToast(null); }}>{toast.action.label}</button>}
             </motion.div>
           )}
         </AnimatePresence>

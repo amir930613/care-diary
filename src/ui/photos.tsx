@@ -10,17 +10,18 @@ import { photoUrl, usePhotos } from './hooks';
 import { Button, Chip, cx, Sheet } from './kit';
 
 /** Product photograph, or a neutral placeholder: packaging is never drawn or generated. */
-export function ProductThumb({ id, className, alt = '', hint }: { id?: string; className?: string; alt?: string; hint?: boolean }) {
+/** `plate` shows the whole package on a light ground; the photographs have a white background. */
+export function ProductThumb({ id, className, alt = '', hint, plate }: { id?: string; className?: string; alt?: string; hint?: boolean; plate?: boolean }) {
   const p = usePhotos('product', id ?? '')?.[0];
   return (
-    <span className={cx('grid shrink-0 place-items-center overflow-hidden rounded-2xl bg-mist text-green', className)}>
-      {p ? <img src={photoUrl(p)} alt={alt} className="size-full object-cover" draggable={false} /> : <span className="grid justify-items-center gap-2 text-sm"><Leaf size={hint ? 26 : 20} strokeWidth={1.6} aria-hidden className="opacity-60" />{hint && 'Фото не добавлено'}</span>}
+    <span className={cx('grid shrink-0 place-items-center overflow-hidden rounded-2xl text-green', p && plate ? 'bg-plate' : 'bg-mist', className)}>
+      {p ? <img src={photoUrl(p)} alt={alt} className={cx('size-full', plate ? 'object-contain mix-blend-multiply' : 'object-cover')} draggable={false} /> : <span className="grid justify-items-center gap-2 text-sm"><Leaf size={hint ? 26 : 20} strokeWidth={1.6} aria-hidden className="opacity-60" />{hint && 'Фото не добавлено'}</span>}
     </span>
   );
 }
-export function ProductThumbs({ ids, className }: { ids: string[]; className?: string }) {
-  if (ids.length < 2) return <ProductThumb id={ids[0]} className={className} />;
-  return <span className={cx('flex shrink-0 overflow-hidden rounded-2xl', className)}>{ids.slice(0, 2).map((id) => <ProductThumb key={id} id={id} className="h-full w-1/2 rounded-none first:border-r first:border-surface" />)}</span>;
+export function ProductThumbs({ ids, className, plate }: { ids: string[]; className?: string; plate?: boolean }) {
+  if (ids.length < 2) return <ProductThumb id={ids[0]} className={className} plate={plate} />;
+  return <span className={cx('flex shrink-0 overflow-hidden rounded-2xl', className)}>{ids.slice(0, 2).map((id) => <ProductThumb key={id} id={id} plate={plate} className="h-full w-1/2 rounded-none first:border-r first:border-surface" />)}</span>;
 }
 
 export function PhotoAdder({ owner, ownerId, kinds }: { owner: Photo['owner']; ownerId: string; kinds?: boolean }) {

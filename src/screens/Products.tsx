@@ -1,49 +1,98 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Boxes, ChevronRight, FlaskConical, PencilLine, PersonStanding, Plus, ScrollText, ShieldAlert } from 'lucide-react';
+import { Boxes, ChevronRight, FlaskConical, PencilLine, Plus, ScrollText, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { db } from '../lib/db';
-import { fmtDate, fmtShort, fmtTime, isDateKey, toDateKey } from '../lib/format';
+import { daysBetween, fmtDate, fmtDay, fmtShort, fmtTime, shiftDate, toDateKey } from '../lib/format';
 import { stockIssues } from '../lib/inventory';
 import { basisLabel, CLARIFY, PERIOD_LABEL, sourceLabel, STATUS_LABEL, UNKNOWN } from '../lib/labels';
 import { TASK_STATE_LABEL } from '../lib/report';
-import { needsDoctor } from '../lib/person';
+import { isChild, needsDoctor } from '../lib/person';
 import { go } from '../lib/router';
-import type { Instruction, Product, Settings, Stock } from '../lib/types';
+import { courseEnd, onDate } from '../lib/schedule';
+import type { DateKey, Instruction, Product, Settings } from '../lib/types';
 import { useFeedback } from '../ui/feedback';
-import { photoUrl, usePhotos, useProducts, useRegimen } from '../ui/hooks';
+import { usePhotos, useProducts, useRegimen, useStock, type StockInfo } from '../ui/hooks';
 import { Button, Card, cx, Empty, Facts, Fold, IconButton, List, Notice, Page, Row, Section, Switch, TabHeader, TextArea, TextField } from '../ui/kit';
+import { OrderBlock } from '../ui/Order';
 import { PhotoAdder, PhotoStrip, ProductThumb, ProductThumbs } from '../ui/photos';
+import { ReviewBlock } from '../ui/ReviewBlock';
+import { StockFields, StockSheet } from '../ui/StockSheet';
 
 const whenText = (i: Instruction, times: Settings['periodTimes']): string => (i.confirmed?.slots ?? []).map((x) => `${PERIOD_LABEL[x.period].toLowerCase()} ${x.time ?? times[x.period]}`).join(', ');
 
+export type MeansTab = 'products' | 'catalog' | 'inventory' | 'shopping';
+const TABS: [MeansTab, string][] = [['products', 'Моя схема'], ['catalog', 'Каталог'], ['inventory', 'Запасы'], ['shopping', 'Покупки']];
+export const MeansHeader = ({ tab, flush }: { tab: MeansTab; flush?: boolean }) => (
+  <TabHeader title="Средства" flush={flush}>
+    <div role="tablist" aria-label="Средства" className="no-scrollbar -mx-2 mt-2 flex justify-between overflow-x-auto">{TABS.map(([k, l]) => (
+      <button key={k} type="button" role="tab" aria-selected={k === tab} onClick={() => go(`/${k}`, true)} className={cx('relative min-h-12 shrink-0 px-2 text-sm font-semibold transition-colors', k === tab ? 'text-ink' : 'text-soft')}>{l}{k === tab && <span aria-hidden className="absolute inset-x-2 bottom-0 h-[3px] bg-lime" />}</button>
+    ))}</div>
+  </TabHeader>
+);
+
+/** First day from today on which the entry has something to take. */
+function nextDay(i: Instruction, today: DateKey): DateKey | undefined {
+  if (!i.confirmed) return undefined;
+  for (let n = 0, k = today; n < 400; n++, k = shiftDate(k, 1)) if (onDate(i.confirmed, k)?.slots.length) return k;
+  return undefined;
+}
+
 export function Products() {
-  const products = useProducts();
-  const reg = useRegimen();
+  const reg = useRegimen(), stock = useStock();
   const written = useLiveQuery(() => db.sources.count());
-  if (!products || !reg || written === undefined) return <div aria-busy="true" className="min-h-dvh" />;
-  const own = reg.instructions.filter((i) => i.confirmed && (i.status === 'confirmed' || i.status === 'paused'));
+  if (!reg || !stock || written === undefined) return <div aria-busy="true" className="min-h-dvh" />;
+  const today = toDateKey(new Date());
+  const all = reg.instructions.filter((i) => i.confirmed && (i.status === 'confirmed' || i.status === 'paused')).map((i) => ({ i, next: nextDay(i, today) }));
+  const live = all.filter((x) => x.i.status === 'confirmed');
+  const now = live.filter((x) => x.next && daysBetween(today, x.next) < 7 && x.i.confirmed!.startDate <= today), later = live.filter((x) => x.next && !now.includes(x)), over = live.filter((x) => !x.next), paused = all.filter((x) => x.i.status === 'paused');
+  const plan = live.filter((x) => x.i.confirmed?.basis === 'brochure' && courseEnd(x.i.confirmed));
+  const row = ({ i, next }: { i: Instruction; next?: DateKey }, note?: string) => <PlanRow key={i.id} i={i} when={note ?? (next && next > today && i.confirmed!.startDate > today ? `начнётся ${fmtDay(next)}` : next && next > today ? `следующий раз ${fmtDay(next)}` : whenText(i, reg.settings.periodTimes))} stock={stock} />;
   return (
     <>
-      <TabHeader title="Средства" />
-      {own.length > 0 && <Section title="Принимаем" className="mt-0!"><ul className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{own.map((i) => (
-        <li key={i.id}><button type="button" onClick={() => go(`/instruction/${i.id}`)} className="flex w-full items-center gap-3.5 p-3 pr-4 text-left transition active:bg-sunken">
-          <ProductThumbs ids={i.confirmed?.productIds ?? i.productIds} className="h-16 w-[52px]" />
-          <span className="min-w-0 flex-1"><span className="block leading-snug font-semibold">{i.title}</span><span className="block text-sm">{i.confirmed?.dose}</span><span className={cx('block text-sm', i.status === 'paused' ? 'text-clay' : 'text-soft')}>{i.status === 'paused' ? 'На паузе' : whenText(i, reg.settings.periodTimes)}</span></span>
-          <ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
-        </button></li>
-      ))}</ul></Section>}
-      <Button className={cx('w-full', own.length > 0 && 'mt-3')} icon={Plus} onClick={() => go('/plan')}>{own.length ? 'Добавить средство' : 'Составить схему'}</Button>
-      <Section title="О каждом средстве"><ul data-testid="catalogue" className="divide-y divide-line overflow-hidden rounded-card bg-surface shadow-card">{products.map((p) => (
-        <li key={p.id}><button type="button" onClick={() => go(`/product/${p.id}`)} className="flex w-full items-center gap-3.5 p-3 pr-4 text-left transition active:bg-sunken">
-          <ProductThumb id={p.id} className="h-14 w-[45px]" /><span className="min-w-0 flex-1"><span className="block leading-snug font-medium">{p.name}</span><span className="block text-sm text-soft">{p.identity === 'unresolved' ? CLARIFY : p.ruName}</span></span><ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
-        </button></li>
-      ))}</ul></Section>
-      <List className="mt-6">
-        <Row icon={Boxes} title="Запасы и покупки" to="/inventory" />
-        {own.some((i) => i.confirmed?.preparation) && <Row icon={FlaskConical} title="Как приготовить" to="/prep" />}
-        <Row icon={PersonStanding} title="Карта тела" to="/body" />
+      <MeansHeader tab="products" flush={plan.length > 0} />
+      {plan.length > 0 && <Course start={plan.map((x) => x.i.confirmed!.startDate).sort()[0]!} end={plan.map((x) => courseEnd(x.i.confirmed!)!).sort().at(-1)!} today={today} />}
+      {all.length === 0 && <Empty icon={ScrollText} title="Схемы пока нет" text="Составьте её за один раз: все средства на одном экране." />}
+      {([['Сейчас принимаете', now, undefined], ['Дальше по схеме', later, undefined], ['На паузе', paused, 'на паузе'], ['Курс закончен', over, 'закончено']] as const).map(([title, list, note]) => list.length > 0 && <section key={title} className="mt-5"><h2 className="text-xl font-semibold">{title}</h2><ul className="divide-y divide-line">{list.map((x) => row(x, note))}</ul></section>)}
+      <Button className="mt-5 w-full" variant={all.length ? 'outline' : 'primary'} icon={Plus} onClick={() => go('/plan')}>{all.length ? 'Добавить средство' : 'Составить схему'}</Button>
+      {(written > 0 || all.some((x) => x.i.confirmed?.preparation)) && <List className="mt-6">
+        {all.some((x) => x.i.confirmed?.preparation) && <Row icon={FlaskConical} title="Как приготовить" to="/prep" />}
         {written > 0 && <Row icon={ScrollText} title="Рукописная схема" to="/sources" />}
-      </List>
+      </List>}
+    </>
+  );
+}
+function Course({ start, end, today }: { start: DateKey; end: DateKey; today: DateKey }) {
+  const total = daysBetween(start, end) + 1, day = Math.min(total, daysBetween(start, today) + 1);
+  return (
+    <div className="-mx-4 bg-surface px-5 py-5 sm:-mx-6 sm:px-7">
+      <div className="flex items-baseline justify-between gap-3"><h2 className="text-2xl leading-tight font-semibold">{day < 1 ? `Начнём ${fmtDay(start)}` : `День ${day} из ${total}`}</h2><span className="text-sm text-soft">до {fmtDay(end)}</span></div>
+      <div aria-hidden className="mt-3 flex gap-1">{Array.from({ length: 6 }, (_, i) => { const k = Math.min(1, Math.max(0, (Math.max(0, day) / total) * 6 - i)); return <span key={i} className="h-2 flex-1 overflow-hidden rounded-[2px] bg-sunken"><span className="block h-full bg-chart" style={{ width: `${k * 100}%` }} /></span>; })}</div>
+      <p className="mt-3 text-sm text-soft">Схема из брошюры продавца, вы её приняли. Это не назначение врача.</p>
+    </div>
+  );
+}
+function PlanRow({ i, when, stock }: { i: Instruction; when: string; stock: StockInfo }) {
+  const st = i.confirmed?.productIds.length === 1 ? stock.state.get(i.confirmed.productIds[0]!) : undefined;
+  return (
+    <li><button type="button" onClick={() => go(`/instruction/${i.id}`)} className="flex w-full items-center gap-3.5 py-3 text-left transition-colors active:bg-sunken">
+      <ProductThumbs ids={i.confirmed?.productIds ?? i.productIds} plate className="h-[68px] w-14" />
+      <span className="min-w-0 flex-1"><span className="block leading-snug font-semibold">{i.title}</span><span className="block leading-snug">{i.confirmed?.dose} {i.confirmed?.route.toLowerCase()}</span><span className="nums block text-sm text-soft">{when}</span>{st?.text && <span className={cx('block text-sm', st.low ? 'font-medium text-clay' : 'text-soft')}>{st.text}</span>}</span>
+      <ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
+    </button></li>
+  );
+}
+
+export function Catalog() {
+  const products = useProducts();
+  if (!products) return <div aria-busy="true" className="min-h-dvh" />;
+  return (
+    <>
+      <MeansHeader tab="catalog" />
+      <ul data-testid="catalogue" className="-mt-2 divide-y divide-line">{products.map((p) => (
+        <li key={p.id}><button type="button" onClick={() => go(`/product/${p.id}`)} className="flex w-full items-center gap-4 py-3 text-left transition-colors active:bg-sunken">
+          <ProductThumb id={p.id} plate className="h-[84px] w-[68px]" /><span className="min-w-0 flex-1"><span className="block leading-snug font-semibold">{p.name}</span><span className="block text-sm text-soft">{p.identity === 'unresolved' ? CLARIFY : p.ruName}</span></span><ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
+        </button></li>
+      ))}</ul>
     </>
   );
 }
@@ -51,33 +100,41 @@ export function Products() {
 export function ProductScreen({ id }: { id: string }) {
   const p = useLiveQuery(async () => (await db.products.get(id)) ?? null, [id]);
   const photos = usePhotos('product', id);
-  const reg = useRegimen();
+  const reg = useRegimen(), stock = useStock();
+  const [stockOpen, setStockOpen] = useState(false);
   const sources = useLiveQuery(async () => (await db.sources.orderBy('order').toArray()).filter((s) => s.productIds.includes(id)), [id]);
-  const logs = useLiveQuery(async () => (await db.logs.filter((l) => l.status !== 'pending' && l.snapshot.productIds.includes(id)).toArray()).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')), [id]);
+  const logs = useLiveQuery(async () => (await db.logs.filter((l) => l.status !== 'pending' && l.snapshot.productIds.includes(id)).toArray()).sort((a, b) => b.id.localeCompare(a.id)), [id]);
   if (p === null) return <Page title="Средство" fallback="/products"><Empty icon={Boxes} title="Средство не найдено" text="Возможно, данные были удалены." /></Page>;
-  if (!p || !reg || !sources || !logs || !photos) return <div aria-busy="true" className="min-h-dvh" />;
+  if (!p || !reg || !stock || !sources || !logs || !photos) return <div aria-busy="true" className="min-h-dvh" />;
 
-  const own = reg.instructions.filter((i) => i.productIds.includes(id));
-  const active = own.filter((i) => i.confirmed && (i.status === 'confirmed' || i.status === 'paused'));
-  const main = photos[0];
-  const s = p.stock;
+  const today = toDateKey(new Date());
+  const active = reg.instructions.filter((i) => i.productIds.includes(id) && i.confirmed && (i.status === 'confirmed' || i.status === 'paused'));
+  const main = photos[0], s = p.stock, st = stock.state.get(id), issues = stockIssues(p, today, st);
+  const doctor = needsDoctor(reg.settings, today), child = !reg.settings.personBirthDate || isChild(reg.settings.personBirthDate, today);
+  const prep = active.find((i) => i.confirmed?.preparation);
   return (
-    <Page title="Средство" fallback="/products" action={<IconButton icon={PencilLine} label="Изменить карточку" onClick={() => go(`/product/${id}/edit`)} />}>
-      {main ? <img src={photoUrl(main)} alt={`Упаковка ${p.name}`} className="aspect-[4/5] max-h-[38dvh] w-full rounded-card object-cover shadow-card" />
-        : <div className="grid h-44 place-items-center rounded-card bg-mist px-8 text-center text-green">Фотографии упаковки пока нет. Добавьте её ниже.</div>}
-      <div className="px-1 pt-5">
-        {main?.caption && <p className="mb-3 text-sm text-soft">{main.caption}</p>}
-        <h2 className="text-2xl leading-tight font-semibold">{p.name}</h2>
+    <Page title="Средство" fallback="/products" help="product" action={<IconButton icon={PencilLine} label="Изменить карточку" onClick={() => go(`/product/${id}/edit`)} />}>
+      <div className="-mx-4 -mt-4 bg-surface px-5 pt-5 pb-5 sm:-mx-6 sm:px-7">
+        {main ? <ProductThumb id={id} plate alt={`Упаковка ${p.name}`} className="h-[min(38dvh,320px)] w-full" /> : <div className="grid h-44 place-items-center rounded-card bg-mist px-8 text-center text-green">Фотографии упаковки пока нет. Добавьте её ниже.</div>}
+        <h2 className="mt-4 text-2xl leading-tight font-semibold">{p.name}</h2>
         {p.ruName !== p.name && <p className="mt-0.5 text-soft">{p.ruName}</p>}
+        {main?.caption && <p className="mt-1 text-sm text-soft">{main.caption}</p>}
+        <dl className="mt-3 divide-y divide-line">
+          {active.map((i) => <div key={i.id} className="flex items-start justify-between gap-4 py-3"><dt className="shrink-0 text-soft">Моя доза</dt><dd className="text-right"><button type="button" onClick={() => go(`/instruction/${i.id}`)} className="text-right"><span className="block font-semibold">{i.confirmed?.dose} {i.confirmed?.route.toLowerCase()}</span><span className="block text-sm text-soft">{i.status === 'confirmed' ? whenText(i, reg.settings.periodTimes) : STATUS_LABEL[i.status].toLowerCase()}</span><span className="block text-sm text-soft">{basisLabel(i.confirmed?.basis)}</span></button></dd></div>)}
+          <div className="flex items-start justify-between gap-4 py-3"><dt className="shrink-0 text-soft">Запас</dt><dd className="text-right">
+            <button type="button" onClick={() => setStockOpen(true)} className="min-h-12 text-right"><span className={cx('block font-semibold', st?.low && 'text-clay')}>{st?.text ?? (s.quantity !== undefined ? `${s.quantity.toLocaleString('ru-RU')} ${s.unit ?? 'шт.'}` : <span className="text-green">Указать запас</span>)}</span>
+              {issues.filter((i) => i.text !== st?.text).map((i) => <span key={i.level} className="block text-sm text-clay">{i.text}</span>)}{s.openedAt && <span className="block text-sm text-soft">вскрыто {fmtDay(s.openedAt)}</span>}</button></dd></div>
+        </dl>
       </div>
       {p.identity === 'unresolved' && <div className="mt-4"><Notice>Средство не опознано. Сверьте упаковку, затем исправьте название в карточке. До этого назначение нельзя подтвердить.</Notice></div>}
+      <div className="mt-5 grid gap-2.5">
+        {!active.length && p.identity === 'known' && <Button icon={Plus} onClick={() => go(!doctor && p.brochure?.adultPlan ? '/plan' : `/add/${id}`)}>Добавить в схему</Button>}
+        {prep && <Button variant="outline" icon={FlaskConical} onClick={() => go(`/prep/${prep.id}`)}>Как приготовить</Button>}
+      </div>
+      {/* No shop in a child's profile, unless the doctor has already put the product into the schedule. */}
+      {p.identity === 'known' && <div className="mt-2.5"><OrderBlock p={p} link={!child || active.length > 0} /></div>}
 
-      {active.length > 0 ? <Section title="В вашей схеме"><List>{active.map((i) => (
-        <Row key={i.id} title={i.confirmed?.dose} sub={`${i.confirmed?.route}. ${i.status === 'confirmed' ? whenText(i, reg.settings.periodTimes) : STATUS_LABEL[i.status]}. ${basisLabel(i.confirmed?.basis)}`} to={`/instruction/${i.id}`} />
-      ))}</List></Section>
-        : p.identity === 'known' && <Button className="mt-5 w-full" icon={Plus} onClick={() => go(!needsDoctor(reg.settings, toDateKey(new Date())) && p.brochure?.adultPlan ? '/plan' : `/add/${id}`)}>Добавить в схему</Button>}
-      <div className="mt-6 grid gap-2">{needsDoctor(reg.settings, toDateKey(new Date())) && p.brochure?.warnings?.map((w) => <Notice key={w} icon={ShieldAlert}>{w}</Notice>)}</div>
-
+      <Fold title="Состав"><div className="py-1"><Facts rows={[['На упаковке', p.ingredients ?? UNKNOWN], ...(p.seller?.ingredients ? [['По данным сайта продавца', p.seller.ingredients] as [string, string]] : []), ['Производитель', p.manufacturer ?? UNKNOWN], ['Надписи на упаковке', p.packagingText ?? UNKNOWN]]} /></div></Fold>
       {p.brochure && <Fold title="Что советует брошюра"><div>
         {p.brochure.match === 'variant' && <div className="mb-3"><Notice>В брошюре похожее средство. Название на вашей упаковке другое, состав может отличаться.</Notice></div>}
         <p>{p.brochure.how}</p>
@@ -90,16 +147,12 @@ export function ProductScreen({ id }: { id: string }) {
       {p.seller && <Fold title="Что пишет продавец"><div>
         {p.seller.match === 'variant' && <div className="mb-3"><Notice>На сайте похожее средство: {p.seller.title}. Название на вашей упаковке другое, состав может отличаться.</Notice></div>}
         <p>{p.seller.purpose}</p>
-        {p.seller.ingredients && <><h3 className="mt-4 text-sm text-soft">Состав по данным сайта</h3><p className="mt-0.5 whitespace-pre-line">{p.seller.ingredients}</p></>}
         {p.seller.remark && <p className="mt-4 text-sm text-soft">{p.seller.remark}</p>}
         <p className="mt-4 text-sm text-clay">Это слова продавца, а не назначение. Приложение их не проверяло.</p>
         <p className="mt-2 text-sm text-soft"><a href={p.seller.url} target="_blank" rel="noopener noreferrer" className="inline-block py-1.5 text-green underline underline-offset-4">{p.seller.site}</a>, проверено {fmtDate(p.seller.checkedAt)}</p>
       </div></Fold>}
 
-      <Fold title="О средстве"><div className="py-2"><Facts rows={[
-        ['Производитель', p.manufacturer ?? UNKNOWN], ['Состав', p.ingredients ?? UNKNOWN], ['Надписи на упаковке', p.packagingText ?? UNKNOWN],
-      ]} /></div></Fold>
-
+      {doctor && Boolean(p.brochure?.warnings?.length) && <div className="mt-3 grid gap-2">{p.brochure?.warnings?.map((w) => <Notice key={w} icon={ShieldAlert}>{w}</Notice>)}</div>}
       {sources.length > 0 && (
         <Fold title={sources.some((x) => x.origin) ? 'Исходные записи' : 'Из рукописной записи'}><div className="grid gap-4">
           {sources.map((x) => <blockquote key={x.id}><p className="text-sm text-soft">{sourceLabel(x)}</p><p className="mt-0.5">{x.transcription ? `«${x.transcription}»` : x.transcriptionNote}</p></blockquote>)}
@@ -109,38 +162,14 @@ export function ProductScreen({ id }: { id: string }) {
 
       <Fold title="Фотографии"><div className="grid gap-4"><PhotoStrip owner="product" ownerId={id} /><PhotoAdder owner="product" ownerId={id} kinds /></div></Fold>
 
-      <Fold title="Запас"><div className="py-2"><Facts rows={[
-        ['Количество', s.quantity !== undefined ? `${s.quantity.toLocaleString('ru-RU')} ${s.unit ?? 'шт.'}` : UNKNOWN], ['Дата вскрытия', fmtDate(s.openedAt) || UNKNOWN],
-        ['Срок годности', <>{fmtDate(s.expiresAt) || UNKNOWN}{stockIssues(p, toDateKey(new Date())).map((i) => <span key={i.level} className="block text-clay">{i.text}</span>)}</>],
-      ]} /></div></Fold>
-
-      <Fold title="Личные наблюдения"><div>{p.notes ? <p className="whitespace-pre-line">{p.notes}</p> : <p className="text-soft">Заметок пока нет.</p>}<Button small variant="secondary" icon={PencilLine} className="mt-4" onClick={() => go(`/product/${id}/edit`)}>Изменить</Button></div></Fold>
+      <Fold title="Мои записи"><div>{p.notes ? <p className="whitespace-pre-line">{p.notes}</p> : <p className="text-soft">Заметок пока нет.</p>}<Button small variant="secondary" icon={PencilLine} className="mt-4" onClick={() => go(`/product/${id}/edit`)}>Изменить</Button></div></Fold>
 
       {logs.length > 0 && <Section title="История применения">
         <List>{logs.slice(0, 20).map((l) => <Row key={l.id} title={`${fmtShort(l.date)}, ${l.at ? fmtTime(l.at) : l.snapshot.time}`} sub={`${TASK_STATE_LABEL[l.status as 'done' | 'skipped']}${l.note ? `. ${l.note}` : ''}`} to={`/day/${l.date}`} />)}</List>
       </Section>}
+      <Fold title="Мой отзыв"><ReviewBlock p={p} /></Fold>
+      {stockOpen && <StockSheet p={p} left={st?.left} onClose={() => setStockOpen(false)} />}
     </Page>
-  );
-}
-
-export function StockFields({ stock, onChange }: { stock: Stock; onChange: (s: Stock) => void }) {
-  const [qty, setQty] = useState(stock.quantity?.toString().replace('.', ',') ?? '');
-  const [low, setLow] = useState(stock.lowThreshold?.toString().replace('.', ',') ?? '');
-  const num = (v: string): number | undefined => { const n = Number(v.replace(',', '.')); return v.trim() && Number.isFinite(n) && n >= 0 ? n : undefined; };
-  const bad = (v: string) => (v.trim() && num(v) === undefined ? 'Введите число.' : undefined);
-  const date = (v: string) => (isDateKey(v) ? v : undefined);
-  return (
-    <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-3">
-        <TextField label="Количество" inputMode="decimal" value={qty} error={bad(qty)} onChange={(v) => { setQty(v); onChange({ ...stock, quantity: num(v) }); }} />
-        <TextField label="Единица" placeholder="мл, г, шт." value={stock.unit ?? ''} onChange={(v) => onChange({ ...stock, unit: v || undefined })} />
-      </div>
-      <TextField label="Предупредить, когда останется" inputMode="decimal" value={low} error={bad(low)} onChange={(v) => { setLow(v); onChange({ ...stock, lowThreshold: num(v) }); }} hint="В тех же единицах" />
-      <div className="grid grid-cols-2 gap-3">
-        <TextField label="Дата вскрытия" type="date" value={stock.openedAt ?? ''} onChange={(v) => onChange({ ...stock, openedAt: date(v) })} />
-        <TextField label="Срок годности" type="date" value={stock.expiresAt ?? ''} onChange={(v) => onChange({ ...stock, expiresAt: date(v) })} />
-      </div>
-    </div>
   );
 }
 

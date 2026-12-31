@@ -8,6 +8,7 @@ import { toBase64 } from './blobs';
 import { activeProfile, db, getSettings } from './db';
 import { toDateKey } from './format';
 import { prefs } from './prefs';
+import { requestAct } from './act';
 import { listProfiles, openProfile, withProfile } from './profiles';
 import { acksKey, type Acks } from './reminders';
 import { go } from './router';
@@ -18,6 +19,8 @@ interface PhonePlugin {
   appendFile(o: { data: string; first: boolean }): Promise<void>;
   saveFile(o: { name: string; type: string }): Promise<{ saved: boolean }>;
   openSettings(o: { screen: 'notifications' | 'app' }): Promise<void>;
+  /** What can hold reminders back. */
+  obstacles(): Promise<{ battery: boolean; quiet: boolean }>;
 }
 const Phone = registerPlugin<PhonePlugin>('Phone');
 export const android = Capacitor.getPlatform() === 'android';
@@ -27,6 +30,7 @@ const DAYS = 45;
 const MAX = android ? 200 : 60;
 const CHANNEL = 'reminders';
 const TEST_ID = 1;
+const ACTIONS = 'intake';
 
 export type Permission = 'granted' | 'denied' | 'prompt';
 const norm = (p: string): Permission => (p === 'granted' || p === 'denied' ? p : 'prompt');
@@ -40,8 +44,17 @@ export async function openSettings(screen: 'notifications' | 'app'): Promise<voi
   if (android) await Phone.openSettings({ screen }); else window.location.href = 'app-settings:';
 }
 
+/** Things on the phone that can delay or silence a reminder. Undefined where the system does not tell. */
+export async function obstacles(): Promise<{ battery?: boolean; quiet?: boolean; exact?: boolean }> {
+  if (!android) return {};
+  try { return { ...(await Phone.obstacles()), exact: (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted' }; } catch { return {}; }
+}
+export async function shareText(text: string, title: string): Promise<boolean> {
+  try { await Share.share({ text, title, dialogTitle: title }); return true; } catch { return false; }
+}
+
 const item = (id: number, p: Planned, profile: string) => ({
-  id, title: 'Дневник ухода', body: p.body, channelId: CHANNEL, extra: { profile },
+  id, title: 'Дневник ухода', body: p.body, channelId: CHANNEL, extra: { profile, tasks: p.tasks ?? [] }, ...(p.tasks?.length ? { actionTypeId: ACTIONS } : {}),
   schedule: { at: p.at, allowWhileIdle: true },
 });
 export async function testReminder(): Promise<void> {
@@ -101,8 +114,10 @@ export function startNative(): void {
   if (android) void LocalNotifications.createChannel({ id: CHANNEL, name: 'Время приёма', description: 'Напоминания по вашей схеме', importance: 5, visibility: 0, vibration: true });
   void App.addListener('backButton', ({ canGoBack }) => onBack(canGoBack));
   void App.addListener('resume', () => { requestSync(true); void LocalNotifications.removeAllDeliveredNotifications(); });
-  void LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
-    const profile = (notification.extra as { profile?: string } | undefined)?.profile;
+  void LocalNotifications.registerActionTypes({ types: [{ id: ACTIONS, actions: [{ id: 'done', title: 'Готово', foreground: true }, { id: 'snooze', title: 'Отложить', foreground: true }] }] });
+  void LocalNotifications.addListener('localNotificationActionPerformed', ({ notification, actionId }) => {
+    const { profile, tasks } = (notification.extra ?? {}) as { profile?: string; tasks?: string[] };
+    if ((actionId === 'done' || actionId === 'snooze') && tasks?.length) { go('/today'); requestAct({ action: actionId, tasks, profile: profile ?? activeProfile }); return; }
     if (profile && profile !== activeProfile) openProfile(profile); else go('/today');
   });
   liveQuery(() => Promise.all([db.instructions.toArray(), db.logs.where('date').aboveOrEqual(toDateKey(new Date())).toArray(), db.settings.toArray(), db.timers.toArray()])).subscribe({ next: () => requestSync(), error: () => undefined });

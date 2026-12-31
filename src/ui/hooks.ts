@@ -1,9 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { db, getSettings } from '../lib/db';
-import { shiftDate, toDateKey } from '../lib/format';
+import { fromDateKey, shiftDate, toDateKey } from '../lib/format';
+import { stockState, type StockState, type Use } from '../lib/inventory';
 import { buildDay, type RegimenData, type Task } from '../lib/schedule';
-import type { DateKey, Photo, Product, Settings } from '../lib/types';
+import { summary } from '../lib/trackers';
+import type { DateKey, Photo, Product, Settings, TrackerKind } from '../lib/types';
 
 /** Current time, refreshed often enough for reminders and the day change. */
 export function useNow(everyMs = 15_000): Date {
@@ -50,3 +52,27 @@ export function photoUrl(p: Photo): string {
 }
 export const usePhotos = (owner: Photo['owner'], id: string): Photo[] | undefined =>
   useLiveQuery(async () => (await db.photos.where('[owner+ownerId]').equals([owner, id]).toArray()).sort((a, b) => Number(b.primary ?? false) - Number(a.primary ?? false) || a.createdAt.localeCompare(b.createdAt)), [owner, id]);
+
+export interface StockInfo { state: Map<string, StockState>; uses: Use[] }
+/** What is left of every product, counted from real marks. */
+export function useStock(): StockInfo | undefined {
+  const reg = useRegimen();
+  const products = useProducts();
+  const today = toDateKey(new Date());
+  const since = products?.flatMap((p) => p.stock.servings?.since.slice(0, 10) ?? []).sort()[0];
+  const uses = useLiveQuery(async (): Promise<Use[]> => {
+    if (!since) return [];
+    // One day earlier: the date key is local, the stored moment is not.
+    const from = shiftDate(since, -1);
+    const [logs, taken, prn] = await Promise.all([db.logs.where('date').aboveOrEqual(from).toArray(), db.records.where('[kind+at]').between(['prn', from], ['prn', '\uffff']).toArray(), db.prn.toArray()]);
+    return [
+      ...logs.flatMap((l) => (l.status === 'done' && l.at ? [{ productIds: l.snapshot.productIds, at: l.at, date: l.date }] : [])),
+      ...taken.flatMap((r) => { const id = prn.find((p) => p.id === r.prnId)?.productId; return id ? [{ productIds: [id], at: r.at, date: r.date }] : []; }),
+    ];
+  }, [since]);
+  return useMemo(() => reg && products && uses ? { uses, state: new Map(products.map((p) => [p.id, stockState(p, reg.instructions, uses, fromDateKey(today))])) } : undefined, [reg, products, uses, today]);
+}
+
+export type Summaries = Partial<Record<TrackerKind, Awaited<ReturnType<typeof summary>>>>;
+export const useSummaries = (kinds: TrackerKind[], today: DateKey): Summaries | undefined =>
+  useLiveQuery(async () => Object.fromEntries(await Promise.all(kinds.map(async (k) => [k, await summary(k, today)] as const))), [kinds.join(), today]);

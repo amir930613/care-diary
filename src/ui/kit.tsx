@@ -1,29 +1,30 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Minus, Plus, X, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Minus, Plus, X, type LucideIcon } from 'lucide-react';
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type PointerEvent, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { STATUS_LABEL } from '../lib/labels';
 import { back, go } from '../lib/router';
 import type { InstructionStatus } from '../lib/types';
 
 export const cx = (...c: (string | false | null | undefined)[]): string => c.filter(Boolean).join(' ');
 
-type Variant = 'primary' | 'secondary' | 'quiet' | 'danger';
+type Variant = 'primary' | 'secondary' | 'outline' | 'quiet' | 'danger';
 const VARIANT: Record<Variant, string> = {
   primary: 'bg-green text-on-green',
   secondary: 'bg-mist text-green',
+  outline: 'border border-edge bg-surface text-ink',
   quiet: 'text-green',
   danger: 'bg-red-bg text-red',
 };
 export function Button({ variant = 'primary', icon: Icon, className, children, small, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; icon?: LucideIcon; small?: boolean }) {
   return (
-    <button type="button" {...p} className={cx('inline-flex items-center justify-center gap-2 font-semibold transition active:scale-[.97] disabled:pointer-events-none disabled:opacity-45',
-      small ? 'min-h-11 rounded-2xl px-3.5 text-sm' : 'min-h-[50px] rounded-2xl px-5 text-base', VARIANT[variant], className)}>
+    <button type="button" {...p} className={cx('inline-flex items-center justify-center gap-2 font-semibold press disabled:pointer-events-none disabled:opacity-45',
+      small ? 'min-h-12 rounded-2xl px-3.5 text-sm' : 'min-h-[52px] rounded-2xl px-5 text-base', VARIANT[variant], className)}>
       {Icon && <Icon size={small ? 17 : 19} strokeWidth={2} aria-hidden />}{children}
     </button>
   );
 }
 export function IconButton({ icon: Icon, label, className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon; label: string }) {
   return (
-    <button type="button" aria-label={label} title={label} {...p} className={cx('grid size-11 shrink-0 place-items-center rounded-full text-green transition hover:bg-mist active:scale-90 disabled:opacity-35', className)}>
+    <button type="button" aria-label={label} title={label} {...p} className={cx('press grid size-12 shrink-0 place-items-center rounded-card text-green disabled:opacity-35', className)}>
       <Icon size={21} strokeWidth={1.9} aria-hidden />
     </button>
   );
@@ -43,14 +44,14 @@ export function Section({ title, action, children, className }: { title: string;
 }
 
 /** Screen opened on top of a tab. */
-export function Page({ title, fallback, action, children, onBack, footer }: { title: string; fallback: string; action?: ReactNode; children: ReactNode; onBack?: () => void; footer?: ReactNode }) {
+export function Page({ title, fallback, action, children, onBack, footer, help }: { title: string; fallback: string; action?: ReactNode; /** Answer that explains this very screen. */ help?: string; children: ReactNode; onBack?: () => void; footer?: ReactNode }) {
   return (
     <div className="page-in">
       <header className="no-print sticky top-0 z-30 -mx-4 mb-4 bar px-2 pt-safe sm:-mx-6 sm:px-4">
         <div className="flex min-h-13 items-center gap-1">
           <IconButton icon={ChevronLeft} label="Назад" onClick={onBack ?? (() => back(fallback))} />
           <h1 tabIndex={-1} className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h1>
-          {action}
+          {action}{help && <IconButton icon={CircleHelp} label="Как это работает" onClick={() => go(`/help/${help}`)} />}
         </div>
       </header>
       {children}
@@ -65,10 +66,10 @@ export const Fold = ({ title, children, open }: { title: string; children: React
     <div className="px-4 pb-4">{children}</div>
   </details>
 );
-export function TabHeader({ title, sub, action, children }: { title: string; sub?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+export function TabHeader({ title, sub, action, children, flush }: { title: string; sub?: ReactNode; action?: ReactNode; children?: ReactNode; /** The next block touches the band. */ flush?: boolean }) {
   return (
-    <header className="bar -mx-4 mb-5 px-5 pt-safe pb-5 sm:-mx-6 sm:px-7">
-      <div className="flex items-end justify-between gap-3"><div className="min-w-0 pt-3"><h1 tabIndex={-1} className="text-2xl leading-tight font-semibold ">{title}</h1>{sub && <p className="mt-0.5 text-soft">{sub}</p>}</div>
+    <header className={cx('bar -mx-4 px-5 pt-safe sm:-mx-6 sm:px-7', !flush && 'mb-5', !children && 'pb-5')}>
+      <div className="flex items-end justify-between gap-3"><div className="min-w-0 pt-3"><h1 tabIndex={-1} className="text-2xl leading-tight font-semibold">{title}</h1>{sub && <p className="mt-0.5 text-soft">{sub}</p>}</div>
       {action}</div>
       {children}
     </header>
@@ -88,7 +89,7 @@ export function Row({ icon: Icon, title, sub, to, onClick, end, danger }: { icon
   );
   const cls = 'flex min-h-14 w-full items-center gap-3.5 px-4 py-3 text-left';
   if (!to && !onClick) return <div className={cls}>{inner}</div>;
-  return <button type="button" className={cx(cls, 'transition active:bg-sunken')} onClick={() => (to ? go(to) : onClick?.())}>{inner}</button>;
+  return <button type="button" className={cx(cls, 'transition-colors active:bg-sunken')} onClick={() => (to ? go(to) : onClick?.())}>{inner}</button>;
 }
 
 export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string; children: (p: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }) => ReactNode }) {
@@ -127,7 +128,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
     <div role="radiogroup" aria-label={label} className="flex rounded-2xl bg-sunken p-1">
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={cx('min-h-10 flex-1 rounded-xl px-2 text-sm font-medium transition', o.value === value ? 'bg-surface text-green shadow-sm dark:bg-mist' : 'text-soft')}>{o.label}</button>
+          className={cx('min-h-12 flex-1 rounded-xl px-2 text-sm font-medium transition-colors', o.value === value ? 'bg-surface text-green shadow-sm dark:bg-mist' : 'text-soft')}>{o.label}</button>
       ))}
     </div>
   );
@@ -135,7 +136,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
 export function Chip({ on, onClick, children, disabled }: { on: boolean; onClick: () => void; children: ReactNode; disabled?: boolean }) {
   return (
     <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}
-      className={cx('min-h-11 rounded-2xl px-4 text-sm font-medium transition active:scale-95 disabled:opacity-45', on ? 'bg-green text-on-green' : 'bg-sunken text-ink')}>{children}</button>
+      className={cx('press min-h-12 rounded-2xl border px-4 text-sm font-medium disabled:opacity-45', on ? 'border-green bg-mist text-green' : 'border-edge bg-surface text-ink')}>{children}</button>
   );
 }
 
@@ -159,23 +160,59 @@ export const StatusBadge = ({ status }: { status: InstructionStatus }) => (
   <span className={cx('inline-flex items-center rounded-xl px-2.5 py-1 text-xs leading-none font-medium', STATUS_STYLE[status])}>{STATUS_LABEL[status]}</span>
 );
 
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Bottom sheet that follows the finger: a quick flick closes it whatever the distance. */
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const drag = useRef<{ id: number; y: number; at: number; moved: number } | null>(null);
+  const leaving = useRef(false);
   const titleId = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d || !open) return;
+    leaving.current = false;
     if (!d.open) d.showModal();
     document.documentElement.style.overflow = 'hidden';
     return () => { document.documentElement.style.overflow = ''; if (d.open) d.close(); };
   }, [open]);
   if (!open) return null;
+  const leave = () => {
+    const d = ref.current;
+    if (leaving.current) return;
+    leaving.current = true;
+    if (!d || calm()) { onClose(); return; }
+    const a = d.animate([{ transform: d.style.transform || 'translateY(0)' }, { transform: 'translateY(100%)' }], { duration: 200, easing: 'cubic-bezier(0.32,0.72,0,1)', fill: 'forwards' });
+    a.onfinish = () => { a.cancel(); onClose(); leaving.current = false; };
+  };
+  const start = (e: PointerEvent<HTMLDivElement>) => {
+    if (drag.current || (e.target as HTMLElement).closest('button') || window.matchMedia('(min-width: 640px)').matches) return;
+    drag.current = { id: e.pointerId, y: e.clientY, at: e.timeStamp, moved: 0 };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    const g = drag.current, d = ref.current;
+    if (!g || g.id !== e.pointerId || !d) return;
+    const y = e.clientY - g.y;
+    g.moved = y;
+    d.style.transform = `translateY(${y > 0 ? y : y / 6}px)`;
+  };
+  const end = (e: PointerEvent<HTMLDivElement>) => {
+    const g = drag.current, d = ref.current;
+    if (!g || g.id !== e.pointerId || !d) return;
+    drag.current = null;
+    if (e.type === 'pointerup' && g.moved > 24 && (g.moved / (e.timeStamp - g.at) > 0.4 || g.moved > d.offsetHeight / 3)) { leave(); return; }
+    d.style.transition = 'transform 0.25s cubic-bezier(0.32,0.72,0,1)';
+    d.style.transform = '';
+    setTimeout(() => { d.style.transition = ''; }, 260);
+  };
   return (
-    <dialog ref={ref} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="sheet-in m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-[28px] bg-surface p-0 shadow-up sm:mx-auto sm:mb-auto sm:max-w-[520px] sm:rounded-[28px]">
-      <div className="px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
-        <div aria-hidden className="mx-auto mb-2 h-1 w-9 rounded-full bg-line sm:hidden" />
-        <div className="mb-3 flex items-center justify-between gap-3"><h2 id={titleId} className="text-xl font-semibold">{title}</h2><IconButton icon={X} label="Закрыть" onClick={onClose} className="-mr-2" /></div>
+    <dialog ref={ref} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); leave(); }} onClick={(e) => { if (e.target === e.currentTarget) leave(); }}
+      className="sheet-in m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-sheet bg-surface p-0 shadow-up sm:mx-auto sm:mb-auto sm:max-w-[520px] sm:rounded-sheet">
+      <div className="px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
+        <div className="sticky top-0 z-10 -mx-5 touch-none bg-surface px-5 pt-3 pb-2" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+          <div aria-hidden className="mx-auto mb-2 h-1 w-10 rounded-full bg-edge sm:hidden" />
+          <div className="flex items-center justify-between gap-3"><h2 id={titleId} className="text-xl leading-tight font-semibold">{title}</h2><IconButton icon={X} label="Закрыть" onClick={leave} className="-mr-3 text-soft!" /></div>
+        </div>
         {children}
       </div>
     </dialog>
@@ -185,7 +222,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 export function Empty({ icon: Icon, title, text, action }: { icon: LucideIcon; title: string; text: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center">
-      <span className="mb-4 grid size-16 place-items-center rounded-full bg-mist text-green"><Icon size={27} strokeWidth={1.6} aria-hidden /></span>
+      <span className="mb-4 grid size-16 place-items-center rounded-card bg-mist text-green"><Icon size={27} strokeWidth={1.6} aria-hidden /></span>
       <h2 className="text-lg font-semibold">{title}</h2><p className="mt-1.5 max-w-[34ch] text-soft">{text}</p>{action && <div className="mt-5">{action}</div>}
     </div>
   );
