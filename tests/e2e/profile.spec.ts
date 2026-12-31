@@ -187,6 +187,8 @@ test('an adult adds a product without a recommendation as an own entry', async (
 });
 
 test('profiles keep their own schedule and can be switched and deleted', async ({ page }) => {
+  // Between two intakes, or a real reminder would cover the buttons.
+  await page.clock.setFixedTime(new Date('2026-06-10T11:30:00+02:00'));
   await page.goto('./');
   await fillProfile(page, { name: 'Первый' });
   await expect(page.getByRole('heading', { level: 1, name: 'Схема' })).toBeVisible();

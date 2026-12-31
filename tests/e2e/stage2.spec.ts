@@ -170,3 +170,15 @@ test('night, breathing, lessons and shortcuts', async ({ page }) => {
   await expect(page).toHaveURL(/#\/today$/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('steps and pulse are written by hand and stand in the list', async ({ page }) => {
+  await adult(page);
+  for (const [kind, name, value, text] of [['steps', 'Шаги', '6500', /6\s500 шагов/], ['pulse', 'Пульс', '68', /68 уд\/мин/]] as const) {
+    await open(page, `/health/${kind}`);
+    await page.locator('main').getByRole('button', { name: 'Записать', exact: true }).click();
+    await page.getByRole('dialog').getByRole('textbox', { name }).fill(value);
+    await page.getByRole('dialog').getByRole('button', { name: 'Сохранить' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('main').getByText(text).first()).toBeVisible();
+  }
+});
